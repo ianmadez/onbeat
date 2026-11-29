@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+*.class
+venv/
+.env
+
+# Node
+node_modules/
+dist/
+
+# Storage & Models
+storage/temp/*
+storage/uploads/*
+storage/outputs/*
+!storage/temp/.gitkeep
+!storage/uploads/.gitkeep
+!storage/outputs/.gitkeep
+*.onnx
+*.bin
+*.pt
+
+# System
+.DS_Store
+Thumbs.db
+
+# Local state
+backend/storage/
+storage/cache/
+storage/fonts/
+storage/scenepacks/
+*.db
+.pytest_cache/

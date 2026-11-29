@@ -1,0 +1,709 @@
+{
+  "$defs": {
+    "AudioTrack": {
+      "description": "The music bed (Diffusion's ``<audio>`` + ``AudioTrackProps``).",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "src": {
+          "title": "Src",
+          "type": "string"
+        },
+        "volumeDb": {
+          "default": 0,
+          "title": "Volumedb",
+          "type": "number"
+        },
+        "muted": {
+          "default": false,
+          "title": "Muted",
+          "type": "boolean"
+        },
+        "start": {
+          "default": 0,
+          "title": "Start",
+          "type": "number"
+        },
+        "end": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "End"
+        },
+        "sourceIn": {
+          "default": 0,
+          "title": "Sourcein",
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "src"
+      ],
+      "title": "AudioTrack",
+      "type": "object"
+    },
+    "Clip": {
+      "description": "One footage cut (mirror of Diffusion's ``<video>`` + ``TimingProps``).",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "src": {
+          "title": "Src",
+          "type": "string"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "start": {
+          "default": 0,
+          "title": "Start",
+          "type": "number"
+        },
+        "end": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "End"
+        },
+        "sourceIn": {
+          "default": 0,
+          "title": "Sourcein",
+          "type": "number"
+        },
+        "sourceOut": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sourceout"
+        },
+        "playbackRate": {
+          "default": 1,
+          "title": "Playbackrate",
+          "type": "number"
+        },
+        "objectFit": {
+          "default": "cover",
+          "enum": [
+            "cover",
+            "contain",
+            "fill"
+          ],
+          "title": "Objectfit",
+          "type": "string"
+        },
+        "volumeDb": {
+          "default": 0,
+          "title": "Volumedb",
+          "type": "number"
+        },
+        "muted": {
+          "default": false,
+          "title": "Muted",
+          "type": "boolean"
+        },
+        "transition": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TransitionEffect"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "transform": {
+          "$ref": "#/$defs/Transform"
+        }
+      },
+      "required": [
+        "id",
+        "src"
+      ],
+      "title": "Clip",
+      "type": "object"
+    },
+    "ClipTrack": {
+      "description": "A non-overlapping sequence of clips (Diffusion's ``<sequence>``).",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "clips": {
+          "items": {
+            "$ref": "#/$defs/Clip"
+          },
+          "title": "Clips",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "ClipTrack",
+      "type": "object"
+    },
+    "LyricLine": {
+      "description": "One rendered lyric line with per-word karaoke timings.",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "start": {
+          "title": "Start",
+          "type": "number"
+        },
+        "end": {
+          "title": "End",
+          "type": "number"
+        },
+        "words": {
+          "items": {
+            "$ref": "#/$defs/LyricWord"
+          },
+          "title": "Words",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "text",
+        "start",
+        "end"
+      ],
+      "title": "LyricLine",
+      "type": "object"
+    },
+    "LyricStyle": {
+      "description": "Karaoke text style (maps Diffusion ``FontProps`` + caption presets to ASS).",
+      "properties": {
+        "fontFamily": {
+          "default": "Arial",
+          "title": "Fontfamily",
+          "type": "string"
+        },
+        "fontSize": {
+          "default": 72,
+          "title": "Fontsize",
+          "type": "number"
+        },
+        "fontWeight": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 400,
+          "title": "Fontweight"
+        },
+        "fontStyle": {
+          "default": "normal",
+          "enum": [
+            "normal",
+            "italic",
+            "oblique"
+          ],
+          "title": "Fontstyle",
+          "type": "string"
+        },
+        "color": {
+          "default": "#FFFFFF",
+          "title": "Color",
+          "type": "string"
+        },
+        "highlightColor": {
+          "default": "#00E5FF",
+          "title": "Highlightcolor",
+          "type": "string"
+        },
+        "outlineColor": {
+          "default": "#000000",
+          "title": "Outlinecolor",
+          "type": "string"
+        },
+        "outline": {
+          "default": 4,
+          "title": "Outline",
+          "type": "number"
+        },
+        "shadow": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ShadowStyle"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "textAlign": {
+          "default": "center",
+          "enum": [
+            "left",
+            "center",
+            "right"
+          ],
+          "title": "Textalign",
+          "type": "string"
+        },
+        "verticalAlign": {
+          "default": "bottom",
+          "enum": [
+            "top",
+            "center",
+            "bottom"
+          ],
+          "title": "Verticalalign",
+          "type": "string"
+        },
+        "marginV": {
+          "default": 60,
+          "title": "Marginv",
+          "type": "number"
+        },
+        "karaoke": {
+          "default": "word",
+          "enum": [
+            "word",
+            "line",
+            "none"
+          ],
+          "title": "Karaoke",
+          "type": "string"
+        },
+        "textCase": {
+          "default": "original",
+          "enum": [
+            "original",
+            "upper",
+            "lower"
+          ],
+          "title": "Textcase",
+          "type": "string"
+        },
+        "letterSpacing": {
+          "default": 0,
+          "title": "Letterspacing",
+          "type": "number"
+        },
+        "leading": {
+          "default": 1.0,
+          "title": "Leading",
+          "type": "number"
+        }
+      },
+      "title": "LyricStyle",
+      "type": "object"
+    },
+    "LyricTrack": {
+      "description": "Karaoke overlay (Diffusion's ``<captions>`` + ``WordGroup`` model).",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "style": {
+          "$ref": "#/$defs/LyricStyle"
+        },
+        "lines": {
+          "items": {
+            "$ref": "#/$defs/LyricLine"
+          },
+          "title": "Lines",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "LyricTrack",
+      "type": "object"
+    },
+    "LyricWord": {
+      "description": "A timed word; identical shape to Diffusion's ``TranscriptWord``.",
+      "properties": {
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "start": {
+          "title": "Start",
+          "type": "number"
+        },
+        "end": {
+          "title": "End",
+          "type": "number"
+        }
+      },
+      "required": [
+        "text",
+        "start",
+        "end"
+      ],
+      "title": "LyricWord",
+      "type": "object"
+    },
+    "Scene": {
+      "description": "A clipped, playable frame (Diffusion's ``<scene>`` under ``<stage>``).",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "width": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Width"
+        },
+        "height": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Height"
+        },
+        "background": {
+          "default": "#000000",
+          "title": "Background",
+          "type": "string"
+        },
+        "workarea": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Workarea"
+        },
+        "videoTracks": {
+          "items": {
+            "$ref": "#/$defs/ClipTrack"
+          },
+          "title": "Videotracks",
+          "type": "array"
+        },
+        "lyricTracks": {
+          "items": {
+            "$ref": "#/$defs/LyricTrack"
+          },
+          "title": "Lyrictracks",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "Scene",
+      "type": "object"
+    },
+    "ShadowStyle": {
+      "description": "Drop-shadow used by the ASS renderer (mirror of Diffusion's ``<shadow>``).",
+      "properties": {
+        "color": {
+          "default": "#000000",
+          "title": "Color",
+          "type": "string"
+        },
+        "blur": {
+          "default": 4,
+          "title": "Blur",
+          "type": "number"
+        },
+        "offsetX": {
+          "default": 0,
+          "title": "Offsetx",
+          "type": "number"
+        },
+        "offsetY": {
+          "default": 2,
+          "title": "Offsety",
+          "type": "number"
+        },
+        "opacity": {
+          "default": 1,
+          "title": "Opacity",
+          "type": "number"
+        }
+      },
+      "title": "ShadowStyle",
+      "type": "object"
+    },
+    "Transform": {
+      "description": "2D placement for a clip (mirror of Diffusion's ``TransformProps``).",
+      "properties": {
+        "x": {
+          "default": 0,
+          "title": "X",
+          "type": "number"
+        },
+        "y": {
+          "default": 0,
+          "title": "Y",
+          "type": "number"
+        },
+        "offsetX": {
+          "default": 0,
+          "title": "Offsetx",
+          "type": "number"
+        },
+        "offsetY": {
+          "default": 0,
+          "title": "Offsety",
+          "type": "number"
+        },
+        "width": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Width"
+        },
+        "height": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Height"
+        },
+        "rotation": {
+          "default": 0,
+          "title": "Rotation",
+          "type": "number"
+        },
+        "scale": {
+          "default": 1,
+          "title": "Scale",
+          "type": "number"
+        },
+        "scaleX": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scalex"
+        },
+        "scaleY": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scaley"
+        },
+        "opacity": {
+          "default": 1,
+          "title": "Opacity",
+          "type": "number"
+        },
+        "anchorX": {
+          "default": 0.5,
+          "title": "Anchorx",
+          "type": "number"
+        },
+        "anchorY": {
+          "default": 0.5,
+          "title": "Anchory",
+          "type": "number"
+        }
+      },
+      "title": "Transform",
+      "type": "object"
+    },
+    "TransitionEffect": {
+      "description": "Transition into the next clip, centered on the cut (Diffusion's rule).\n\nStored on the *outgoing* clip, matching Diffusion's ``<sequence>`` /\n``Transition`` trait semantics.",
+      "properties": {
+        "type": {
+          "default": "dissolve",
+          "enum": [
+            "dissolve",
+            "slideFromRight",
+            "slideFromLeft",
+            "fadeToBlack",
+            "fadeToWhite"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "duration": {
+          "default": 1.0,
+          "title": "Duration",
+          "type": "number"
+        }
+      },
+      "title": "TransitionEffect",
+      "type": "object"
+    }
+  },
+  "description": "The composition root (Diffusion's ``<stage>``).",
+  "properties": {
+    "version": {
+      "const": 1,
+      "default": 1,
+      "title": "Version",
+      "type": "integer"
+    },
+    "fps": {
+      "default": 30,
+      "title": "Fps",
+      "type": "integer"
+    },
+    "width": {
+      "default": 1080,
+      "title": "Width",
+      "type": "integer"
+    },
+    "height": {
+      "default": 1920,
+      "title": "Height",
+      "type": "integer"
+    },
+    "background": {
+      "default": "#000000",
+      "title": "Background",
+      "type": "string"
+    },
+    "audio": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AudioTrack"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "scenes": {
+      "items": {
+        "$ref": "#/$defs/Scene"
+      },
+      "title": "Scenes",
+      "type": "array"
+    }
+  },
+  "title": "Timeline",
+  "type": "object"
+}

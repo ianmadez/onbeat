@@ -1,0 +1,9 @@
+/* Intentionally minimal — utilities handled by Tailwind v4 */
+@keyframes pulse-subtle {
+  0%, 100% { opacity: 0.6; transform: scale(1); }
+  50% { opacity: 0.85; transform: scale(1.02); }
+}
+
+.pulse-glow {
+  animation: pulse-subtle 4s ease-in-out infinite;
+}

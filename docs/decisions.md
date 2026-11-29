@@ -1,0 +1,21 @@
+# Decisions
+
+Newest first. One entry per choice: what, why, what we gave up.
+
+## 2026-11-30: Distribution is GitHub Releases plus a static landing page, not Firebase
+**What:** Landing and download page on a free static host. The app zip lives on GitHub Releases. Donations go through Ko-fi or GitHub Sponsors.
+**Why:** The app runs locally (torch, demucs, ffmpeg), so the only thing to host is the download. Releases give free bandwidth and versioned assets. Firebase Storage needs the paid Blaze plan for new buckets and bills for egress, so a popular release would cost money.
+**Gave up:** download analytics beyond GitHub's counts. Details: [hosting.md](hosting.md).
+
+## 2026-11-30: Lyrics stay on ASS/libass, with a much richer generator
+**What:** Improve `ass_generator` (per-word events, `\t` transforms, `\fad`, `\blur`, layered glow, multiple styles) before considering a Pillow or Remotion text renderer.
+**Why:** It stays inside one ffmpeg pass, it's fast on CPU and it needs no Node at runtime. libass can do far more than the generator uses today.
+**Gave up:** arbitrary shaders and gradients inside letters. Revisit if presets hit that ceiling. Details: [lyrics-style.md](lyrics-style.md).
+
+## 2026-11-30: Online fonts come from Fontsource, cached in `storage/fonts`
+**What:** Fetch TTFs for Google Fonts families from the Fontsource CDN when a user picks one, then pass a merged `fontsdir` to libass.
+**Why:** No API key, direct TTF URLs and OFL licences, and the browser preview can load the same family.
+**Gave up:** commercial fonts. Users can still drop their own files in.
+
+## License: open
+MIT is the likely pick: simplest for artists and contributors. Check the licences of bundled fonts before release (`backend/app/assets/fonts/` has four display fonts of unknown licence).

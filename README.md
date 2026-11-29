@@ -1,0 +1,50 @@
+# Onbeat
+
+Turn your song into a beat-synced lyric video in a few clicks. Free and open source, and it runs on your own computer.
+
+Drop in a track and some footage. Onbeat finds the beat, transcribes your lyrics word by word, cuts the footage on the beat and burns the lyrics in. You get an MP4 that's ready for Reels, TikTok and Shorts.
+
+- **Free.** No account, no watermark, no subscription.
+- **Private.** Your music never leaves your computer.
+- **Yours to edit.** Fix any lyric, move any cut, then pick a style and export.
+
+## Get it (Windows)
+
+1. Download the latest **Onbeat.zip** from the [download page](#) *(link goes live with the first release)*.
+2. Unzip it anywhere, for example your Desktop.
+3. Double-click **`Start Onbeat.bat`**.
+
+The first launch downloads what Onbeat needs (about 3 GB, one time only). After that it opens straight to the app in your browser. To update, double-click **`Update Onbeat.bat`**.
+
+**You'll need:** Windows 10 or 11, 8 GB of RAM and about 6 GB of free disk space. An NVIDIA GPU makes analysis much faster but isn't required.
+
+Mac and Linux: see [docs/install.md](docs/install.md).
+
+## How to use it
+
+1. **Song.** Upload your track and trim the part you want (15 to 60 seconds works best).
+2. **Lyrics.** Onbeat transcribes them. Fix any wrong word in the editor.
+3. **Footage.** Add your clips (or a link to a video you have the rights to).
+4. **Style.** Pick a template and a font, and watch the preview.
+5. **Export.** Hit render. The MP4 lands in the `storage/outputs` folder.
+
+## Support it
+
+Onbeat is free. If it saves you time, a [donation](#) keeps it growing.
+
+## For developers
+
+```powershell
+# backend
+cd backend; python -m venv venv; .\venv\Scripts\pip install -r requirements.txt
+# frontend
+cd frontend; npm install
+# both, in two windows
+.\dev.ps1
+```
+
+You also need `ffmpeg` on your PATH. Start with [ROADMAP.md](ROADMAP.md) and [docs/architecture.md](docs/architecture.md). Contributors working with Claude Code should read [CLAUDE.md](CLAUDE.md).
+
+## License
+
+TBD. MIT is the likely pick, see [docs/decisions.md](docs/decisions.md).

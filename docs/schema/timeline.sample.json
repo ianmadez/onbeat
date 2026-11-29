@@ -1,0 +1,139 @@
+{
+  "version": 1,
+  "fps": 30,
+  "width": 1080,
+  "height": 1920,
+  "background": "#000000",
+  "audio": {
+    "id": "music",
+    "src": "/audio/song.mp3",
+    "volumeDb": -3.0,
+    "muted": false,
+    "start": 0.0,
+    "end": 10.0,
+    "sourceIn": 13.5
+  },
+  "scenes": [
+    {
+      "id": "main",
+      "name": "Main",
+      "width": null,
+      "height": null,
+      "background": "#000000",
+      "workarea": null,
+      "videoTracks": [
+        {
+          "id": "footage",
+          "name": "Footage",
+          "clips": [
+            {
+              "id": "clip0",
+              "src": "/footage/a.mp4",
+              "name": null,
+              "start": 0.0,
+              "end": 5.0,
+              "sourceIn": 1.0,
+              "sourceOut": null,
+              "playbackRate": 1.0,
+              "objectFit": "cover",
+              "volumeDb": 0.0,
+              "muted": false,
+              "transition": {
+                "type": "dissolve",
+                "duration": 1.0
+              },
+              "transform": {
+                "x": 0.0,
+                "y": 0.0,
+                "offsetX": 0.0,
+                "offsetY": 0.0,
+                "width": null,
+                "height": null,
+                "rotation": 0.0,
+                "scale": 1.0,
+                "scaleX": null,
+                "scaleY": null,
+                "opacity": 1.0,
+                "anchorX": 0.5,
+                "anchorY": 0.5
+              }
+            },
+            {
+              "id": "clip1",
+              "src": "/footage/b.mp4",
+              "name": null,
+              "start": 5.0,
+              "end": 10.0,
+              "sourceIn": 0.0,
+              "sourceOut": null,
+              "playbackRate": 1.0,
+              "objectFit": "cover",
+              "volumeDb": 0.0,
+              "muted": false,
+              "transition": null,
+              "transform": {
+                "x": 0.0,
+                "y": 0.0,
+                "offsetX": 0.0,
+                "offsetY": 0.0,
+                "width": null,
+                "height": null,
+                "rotation": 0.0,
+                "scale": 1.0,
+                "scaleX": null,
+                "scaleY": null,
+                "opacity": 1.0,
+                "anchorX": 0.5,
+                "anchorY": 0.5
+              }
+            }
+          ]
+        }
+      ],
+      "lyricTracks": [
+        {
+          "id": "lyrics",
+          "name": "Lyrics",
+          "style": {
+            "fontFamily": "Arial",
+            "fontSize": 72.0,
+            "fontWeight": 400,
+            "fontStyle": "normal",
+            "color": "#FFFFFF",
+            "highlightColor": "#00E5FF",
+            "outlineColor": "#000000",
+            "outline": 4.0,
+            "shadow": null,
+            "textAlign": "center",
+            "verticalAlign": "bottom",
+            "marginV": 60.0,
+            "karaoke": "word",
+            "textCase": "original",
+            "letterSpacing": 0.0,
+            "leading": 1.0
+          },
+          "lines": [
+            {
+              "id": "l0",
+              "text": "hello world",
+              "start": 0.0,
+              "end": 2.0,
+              "words": [
+                {
+                  "text": "hello",
+                  "start": 0.0,
+                  "end": 1.0
+                },
+                {
+                  "text": "world",
+                  "start": 1.0,
+                  "end": 2.0
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
