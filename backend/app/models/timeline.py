@@ -153,6 +153,12 @@ class LyricStyle(CamelModel):
     text_case: Literal["original", "upper", "lower"] = "original"
     letter_spacing: float = 0
     leading: float = 1.0
+    #: Animated lyric look (``services/compiler/lyric_presets.py``). ``None``
+    #: keeps the legacy plain pop-in renderer.
+    preset: (
+        Literal["accent-build", "hero-word", "echo-stack", "confetti-type", "grain-stamp"]
+        | None
+    ) = None
 
 
 # ── Clips / tracks ----------------------------------------------------------

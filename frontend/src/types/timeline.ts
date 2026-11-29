@@ -85,7 +85,15 @@ export interface LyricStyle {
   textCase: 'original' | 'upper' | 'lower'
   letterSpacing: number
   leading: number
+  preset: LyricPreset | null
 }
+
+export type LyricPreset =
+  | 'accent-build'
+  | 'hero-word'
+  | 'echo-stack'
+  | 'confetti-type'
+  | 'grain-stamp'
 
 // ── Clips / tracks ────────────────────────────────────────────────────────
 

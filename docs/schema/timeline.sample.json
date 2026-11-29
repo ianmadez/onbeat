@@ -105,12 +105,13 @@
             "outline": 4.0,
             "shadow": null,
             "textAlign": "center",
-            "verticalAlign": "bottom",
+            "verticalAlign": "center",
             "marginV": 60.0,
             "karaoke": "word",
             "textCase": "original",
             "letterSpacing": 0.0,
-            "leading": 1.0
+            "leading": 1.0,
+            "preset": null
           },
           "lines": [
             {

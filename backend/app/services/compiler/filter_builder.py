@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Callable, Iterable
 
 from ...models.timeline import Clip, Scene, Timeline
+from .lyric_presets import FRAME_FILTERS
 from .transitions import xfade_name
 
 #: Diffusion's ``DEFAULT_DURATION_FRAMES`` = 16 * 30 @ 30 fps.
@@ -258,6 +259,11 @@ def build_ffmpeg_command(
             current = graph.add(chain, [current, clip_outs[i]])
 
     total = cumulative[-1]
+
+    # ── preset frame treatment (e.g. grain-stamp film grain) ───────────────
+    lyric_style = scene.lyric_tracks[0].style if scene.lyric_tracks else None
+    if lyric_style is not None and lyric_style.preset in FRAME_FILTERS:
+        current = graph.add(FRAME_FILTERS[lyric_style.preset], [current])
 
     # ── ASS overlay ────────────────────────────────────────────────────────
     fonts_dir = Path(__file__).resolve().parents[2] / "assets" / "fonts"

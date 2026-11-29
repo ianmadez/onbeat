@@ -110,24 +110,43 @@ def register(template: Template) -> Template:
     return template
 
 
+def _lyric_preset_spec() -> ParamSpec:
+    from ..services.compiler.lyric_presets import PRESETS
+
+    return ParamSpec(
+        "lyric_preset",
+        "select",
+        PRESETS[0],
+        "Lyric Style",
+        "one of: " + ", ".join(PRESETS),
+    )
+
+
 def list_template_info() -> list[dict[str, Any]]:
-    return [
-        {
-            "name": template.name,
-            "description": template.description,
-            "params": [
-                {
-                    "name": p.name,
-                    "type": p.type,
-                    "default": p.default,
-                    "label": p.label,
-                    "help": p.help,
-                }
-                for p in template.param_specs
-            ],
-        }
-        for template in TEMPLATES.values()
-    ]
+    """Template catalog. Every template also gets the global lyric style picker
+    (applied after generation in ``api/timeline.generate``)."""
+    out = []
+    for template in TEMPLATES.values():
+        specs = list(template.param_specs)
+        if not any(p.name == "lyric_preset" for p in specs):
+            specs.insert(0, _lyric_preset_spec())
+        out.append(
+            {
+                "name": template.name,
+                "description": template.description,
+                "params": [
+                    {
+                        "name": p.name,
+                        "type": p.type,
+                        "default": p.default,
+                        "label": p.label,
+                        "help": p.help,
+                    }
+                    for p in specs
+                ],
+            }
+        )
+    return out
 
 
 # ── Authoring helpers ──────────────────────────────────────────────────────

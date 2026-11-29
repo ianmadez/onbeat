@@ -2,7 +2,7 @@
 
 Status board. Every item links to the doc that holds its details. Newest decisions are in [docs/decisions.md](docs/decisions.md).
 
-**Now:** lyric style work ([docs/lyrics-style.md](docs/lyrics-style.md)). The audit is done apart from three items listed in [docs/audit-2026-11-30.md](docs/audit-2026-11-30.md).
+**Now:** online fonts, then preview matching export ([docs/lyrics-style.md](docs/lyrics-style.md)). The audit is done apart from three items listed in [docs/audit-2026-11-30.md](docs/audit-2026-11-30.md).
 
 ## Phase 0: Foundations (in progress)
 - [x] README, CLAUDE.md, roadmap and docs (2026-11-30)
@@ -11,7 +11,7 @@ Status board. Every item links to the doc that holds its details. Newest decisio
 - [x] P1 fixes (lyric generator moved to Phase 1): [audit](docs/audit-2026-11-30.md#p1-slows-you-down-or-hurts-users)
 
 ## Phase 1: Lyrics that look good
-- [ ] Lyric style engine and presets: [docs/lyrics-style.md](docs/lyrics-style.md)
+- [x] Lyric style engine and 5 presets (2026-11-30): [docs/lyrics-style.md](docs/lyrics-style.md). Next: Ian's visual walk on real footage, then tuning
 - [ ] Online fonts (Google Fonts via Fontsource, cached locally): [docs/lyrics-style.md#online-fonts](docs/lyrics-style.md#online-fonts)
 - [ ] Preview matches export (same font files in browser and libass)
 

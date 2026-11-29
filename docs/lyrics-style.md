@@ -76,6 +76,12 @@ Analysed 2026-11-30 from contact sheets (`docs/refs/<id>_overview.jpg` is a fram
 - **Running caption** at the bottom: the full phrase, small italic lime caps, always visible.
 - Phrase lines mix italic and upright, with the last word of a phrase in violet.
 
+## Status (2026-11-30)
+Built in `backend/app/services/compiler/lyric_presets.py`. Picked by the `lyric_preset` select that every template now shows (default `accent-build`), and stored as `LyricStyle.preset`. `None` keeps the old plain renderer.
+- Preview any font: `cd backend; .env\Scripts\python scripts/preview_presets.py --font "Most Wazted"` writes contact sheets to `storage/temp/presets/`.
+- Sizes fit the phrase to a share of the 9:16 width (min and max limits), so thin and wide fonts read alike. `font_size` only nudges it (84 = neutral).
+- Not yet: downbeat reactions (the beat grid isn't on the `Timeline`), and the browser preview still shows plain text (UI pass).
+
 ## How the presets map to code
 - **Emphasis detection** (pure, testable): `held = word.end - word.start`, `long_word = len(text) >= 6`, `phrase_end`, `on_downbeat` (beat within 60 ms). Presets pick per-word treatments from those flags, with no randomness except seeded jitter and colour.
 - **Layout:** measure words with Pillow on the actual font file so `\pos` placement and wrapping match libass.

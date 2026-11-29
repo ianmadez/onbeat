@@ -344,6 +344,25 @@
           "default": 1.0,
           "title": "Leading",
           "type": "number"
+        },
+        "preset": {
+          "anyOf": [
+            {
+              "enum": [
+                "accent-build",
+                "hero-word",
+                "echo-stack",
+                "confetti-type",
+                "grain-stamp"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Preset"
         }
       },
       "title": "LyricStyle",

@@ -126,6 +126,12 @@ def build_ass(
     style = lyric_track.style or LyricStyle()
 
     header = _HEADER.format(width=width, height=height, style_line=style_line(style))
+    if style.preset:
+        from .lyric_presets import render_events
+
+        return header + "\n".join(
+            render_events(lyric_track, style, width, height, offset=base_offset)
+        )
     events = []
 
     for line in lyric_track.lines:

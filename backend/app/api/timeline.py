@@ -135,7 +135,14 @@ async def generate(req: TemplateRequest) -> Timeline:
         raise HTTPException(
             status_code=404, detail=f"Unknown template '{req.template}'"
         )
-    return template.render(_build_context(req.params))
+    timeline = template.render(_build_context(req.params))
+    preset = req.params.get("lyric_preset")
+    if preset:
+        for scene in timeline.scenes:
+            for track in scene.lyric_tracks:
+                if track.style is not None:
+                    track.style.preset = preset
+    return timeline
 
 
 # ── validation ─────────────────────────────────────────────────────────────
