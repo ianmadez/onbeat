@@ -45,4 +45,4 @@ You also need `ffmpeg` on your PATH (`winget install Gyan.FFmpeg`). `start.bat` 
 
 ## License
 
-TBD. MIT is the likely pick, see [docs/decisions.md](docs/decisions.md).
+MIT, see [LICENSE](LICENSE). Bundled fonts keep their own licences (`backend/app/assets/fonts/`).

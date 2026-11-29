@@ -1,32 +1,42 @@
-# One-click install (Phase 2)
+# One-click install (Windows)
 
-Target: an artist downloads a zip, double-clicks one file, and the app opens in their browser. No Python, Node, git or terminal knowledge needed.
+An artist downloads `Onbeat.zip` (about 300 KB), unzips it and double-clicks `Start Onbeat.bat`. No Python, Node, git or admin rights needed.
 
-## Shape of the release zip
+## The zip
+Built by `scripts/package_release.py <version>` into `dist/Onbeat.zip`. The sources live in `release/`.
 ```
 Onbeat/
-  Start Onbeat.bat     ← the only thing users touch
-  Update Onbeat.bat
-  app/                 backend + prebuilt frontend/dist (no node_modules)
-  tools/uv.exe         Astral uv, about 30 MB
-  tools/ffmpeg.exe     static build
+  Start Onbeat.bat      runs app\launcher.ps1
+  Update Onbeat.bat     runs a temp copy of app\update.ps1
+  README.txt, LICENSE
+  app/                  replaced by every update
+    VERSION, launcher.ps1, update.ps1
+    requirements.release.txt   requirements.lock minus torch and dev tools; whisperx from a GitHub zip (no git needed)
+    backend/app/        FastAPI app
+    frontend/dist/      prebuilt UI, served by FastAPI on the same port
 ```
+Created on first run, next to `app/`: `tools/` (uv, ffmpeg), `runtime/` (Python 3.13, venv, uv cache) and `storage/` (the artist's songs, renders and fonts).
 
-## What `Start Onbeat.bat` does
-1. First run only: `uv python install 3.11`, then `uv venv`, then `uv pip install -r requirements.lock` with the torch index picked by `nvidia-smi` (CUDA if it's there, CPU if not). Show plain-English progress ("Downloading the lyric reader, about 1.5 GB…").
-2. Run `uvicorn app.main:app --host 127.0.0.1 --port 8000`.
-3. Open `http://127.0.0.1:8000` once `/api/health` answers.
+## What `launcher.ps1` does
+1. If Onbeat already answers on `:8000`, it just opens the browser.
+2. On first run it downloads `uv` (GitHub release zip) and ffmpeg (gyan.dev essentials build) into `tools/`.
+3. It installs Python 3.13 and the packages into `runtime/`. PyTorch 2.6.0 comes from `download.pytorch.org/whl/cu124` when `nvidia-smi` exists, otherwise from `/cpu`. A stamp file (requirements hash + flavour) skips this on later runs and reruns it when an update changes the requirements. `UV_LINK_MODE=copy` is set because OneDrive folders can't hardlink.
+4. It sets `ONBEAT_STORAGE`, `ONBEAT_FFMPEG` and `ONBEAT_FFPROBE`, starts uvicorn on `127.0.0.1:8000`, waits for `/api/health` and opens the browser.
 
-FastAPI serves `frontend/dist` with `StaticFiles(html=True)` on the same port, so there's one process and one window, and the frontend uses the relative `VITE_API_BASE=""`.
+Overrides: `ONBEAT_TORCH=cpu|cu124`, `ONBEAT_PORT`, `ONBEAT_NO_BROWSER=1`.
 
 ## Update
-`Update Onbeat.bat` asks the GitHub Releases API for the latest tag. If it's newer than `app/VERSION`, it downloads the zip, swaps `app/` and re-runs `uv pip sync`. `storage/` (projects, fonts, model cache) is never touched.
+`Update Onbeat.bat` checks the latest GitHub Release. If it's newer than `app/VERSION`, it downloads `Onbeat.zip` and swaps `app/` (rolling back if the move fails), then refreshes the `.bat` files. `storage/`, `tools/` and `runtime/` are never touched.
 
-## Why not a git clone
-Non-coders don't have git, and pulling `main` gives them unreleased code. Releases are versioned, have a checksum and are one zip.
+## Releasing
+```
+backend/venv/Scripts/python scripts/package_release.py 0.1.1
+gh release create v0.1.1 dist/Onbeat.zip --title "Onbeat 0.1.1" --notes "..."
+```
+The landing page's download button always points at `releases/latest/download/Onbeat.zip`.
 
-## Why not PyInstaller or Electron yet
-torch plus CUDA in a frozen bundle is several GB, slow to build and fragile. uv gets the same "it just works" result with a small download. Revisit a proper installer (Inno Setup) once things are stable.
+## Why not PyInstaller or Electron
+torch plus CUDA in a frozen bundle is several GB and fragile. uv gives the same "it just works" with a tiny download.
 
 ## Mac and Linux
-`start.sh` with the same steps. CPU or MPS torch only.
+Not packaged yet (roadmap). Run from source (see README).

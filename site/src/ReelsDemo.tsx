@@ -15,7 +15,7 @@ const FONT_FOR: Record<string, string> = {
 
 const BPM = 145
 const CYCLE_MS = 6500
-const DEMO_WORDS = 'Turn it up loud we been waiting all night for the drop now the whole city singing it back'.split(' ')
+const DEMO_WORDS = 'Okay, I told motherfuckers I was sick as a bitch'.split(' ')
 
 const reducedMotion = () =>
   typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
