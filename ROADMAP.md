@@ -2,7 +2,7 @@
 
 Status board. Every item links to the doc that holds its details. Newest decisions are in [docs/decisions.md](docs/decisions.md).
 
-**Now:** Ian's visual walk of the app and https://getonbeat.vercel.app, then the one-click Windows zip (Phase 2) so the download button can go live.
+**Now:** Ian's visual walk of the app and landing page; install the Vercel GitHub App for auto-deploys; bump `av` to 18.1.1 (yanked upstream) in the next release.
 
 ## Phase 0: Foundations (done)
 - [x] README, CLAUDE.md, roadmap and docs (2026-11-30)
@@ -24,14 +24,13 @@ Status board. Every item links to the doc that holds its details. Newest decisio
 ## Phase 2: One-click for non-coders
 - [x] Single process: FastAPI serves `frontend/dist` on :8000: [docs/install.md](docs/install.md)
 - [x] `start.bat` dev launcher (backend + frontend + browser)
-- [ ] `Start Onbeat.bat` / `Update Onbeat.bat` for end users using `uv`: [docs/install.md](docs/install.md)
-- [ ] Bundled ffmpeg, GPU auto-detect
+- [x] `Start Onbeat.bat` / `Update Onbeat.bat` with uv, ffmpeg download and GPU auto-detect; clean install verified (2026-11-30): [docs/install.md](docs/install.md)
 
 ## Phase 3: Public launch
 - [x] Landing page live at https://getonbeat.vercel.app (2026-11-30): Reels-style demo cycling all five styles at 145 BPM: [docs/hosting.md](docs/hosting.md)
 - [x] Public repo https://github.com/ianmadez/onbeat (bundled fonts swapped to redistributable OFL/Apache ones first)
-- [ ] License chosen (MIT likely)
-- [ ] First tagged release `v0.1.0` with `Onbeat.zip`, then flip `DOWNLOAD_READY`
+- [x] MIT licence
+- [x] v0.1.0 released, download button live
 
 ## Later
 - Multi-scene exports (render currently uses `scenes[0]` only)

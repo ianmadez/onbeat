@@ -6,7 +6,7 @@ import { ReelsDemo } from './ReelsDemo'
 const REPO = 'https://github.com/ianmadez/onbeat'
 const KOFI = 'https://ko-fi.com/ianmadezoss'
 /** Flip to true once v0.1.0 ships an Onbeat.zip release asset. */
-const DOWNLOAD_READY = false
+const DOWNLOAD_READY = true
 const DOWNLOAD = `${REPO}/releases/latest/download/Onbeat.zip`
 
 const STEPS = [
