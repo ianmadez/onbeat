@@ -15,9 +15,12 @@ def test_lyric_line_empty_returns_list():
     assert lyric_line([]) == []
 
 
-def test_otf_fonts_are_listed():
-    otf = next(fonts_dir().glob("*.otf"))
-    assert get_font_family_name(otf) in get_available_fonts()
+def test_every_bundled_font_is_listed():
+    files = [p for p in fonts_dir().iterdir() if p.suffix.lower() in (".ttf", ".otf")]
+    assert files
+    listed = get_available_fonts()
+    for f in files:
+        assert get_font_family_name(f) in listed
 
 
 def test_family_name_comes_from_name_table():

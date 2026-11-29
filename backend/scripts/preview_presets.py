@@ -1,6 +1,6 @@
 """Render every lyric preset to a contact sheet for a quick visual check.
 
-    python scripts/preview_presets.py [--font "Bite _ Bullet"] [--out storage/temp/presets]
+    python scripts/preview_presets.py [--font "Anton"] [--out storage/temp/presets]
 
 For each preset: builds a 1080x1920 timeline with sample timed lyrics over a
 moving gradient, burns the ASS with ffmpeg/libass, and tiles frames sampled

@@ -56,7 +56,7 @@ def spans(lines: list[str]) -> list[tuple[float, float]]:
 
 @pytest.mark.parametrize("preset", PRESETS)
 def test_preset_is_deterministic_and_well_formed(preset):
-    style = LyricStyle(font_family="Bite _ Bullet", preset=preset)
+    style = LyricStyle(font_family="Anton", preset=preset)
     a = render_events(track(), style, W, H)
     b = render_events(track(), style, W, H)
     assert a == b and a
@@ -124,7 +124,7 @@ def test_legacy_renderer_still_used_without_preset():
 @pytest.mark.parametrize("preset", PRESETS)
 def test_libass_renders_preset(tmp_path, preset):
     tl = Timeline(width=W, height=H, scenes=[Scene(id="s", lyric_tracks=[track()])])
-    tl.scenes[0].lyric_tracks[0].style = LyricStyle(font_family="Bite _ Bullet", preset=preset)
+    tl.scenes[0].lyric_tracks[0].style = LyricStyle(font_family="Anton", preset=preset)
     ass = tmp_path / "l.ass"
     ass.write_text(build_ass(tl, tl.scenes[0], tl.scenes[0].lyric_tracks[0]), encoding="utf-8")
     from app.services.compiler.filter_builder import _escape_filter_path
