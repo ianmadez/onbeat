@@ -36,4 +36,48 @@ Every preset takes on the font the user picked, so the motion and layout carry t
 4. https://www.youtube.com/watch?v=TlmrmBr1Sno
 5. https://www.youtube.com/watch?v=VZuLielE7Lc
 
-Before building: break each one down into a preset spec (layout, entry and exit, active-word treatment, beat reaction, layers and colour) and add the specs here. Claude can't watch video, so Ian either notes 1 to 2 lines per reference or drops screenshots or short screen recordings into `docs/refs/`.
+Analysed 2026-11-30 from contact sheets (`docs/refs/<id>_overview.jpg` is a frame every ~12 s, `_motion.jpg` is 5 fps over 4 s; both are gitignored). All five are 16:9, so the layouts below are adapted to 1080x1920.
+
+### What they all share
+- **Words build on in sync with the vocal.** The line grows word by word, and nothing is shown before it's sung.
+- **One accent at a time.** The newest or most stressed word gets the accent treatment and earlier words calm down.
+- **Hard clears.** A phrase stays up until the next phrase starts, then the frame clears completely. No scrolling.
+- **The background moves but text stays readable:** thick outline or shadow, or high-contrast flat colour.
+
+### Preset 1: `grain-stamp` (JID "Animals")
+- Small condensed caps, white, **left-aligned** at about 40% height, one line that grows to about 85% of the width.
+- Words appear on their start time with a 40 ms fade and slight blur (`\fad(40,0)\blur2`), so each one looks stamped on.
+- **Emphasis words** (held longer than 0.35 s, or the last word of a phrase) render about 1.3x bigger and bolder inline ("dreadlock**NESS**").
+- Frame treatment: film grain and gate weave (ffmpeg `noise` plus a slight `crop` jitter) and optional scratch overlays. Mono only.
+
+### Preset 2: `hero-word` (JID "Lauder")
+- Two colours: accent cream-lime `#F2FF8C` and ink (black, or `#9B7BFF` on dark footage).
+- **Line mode:** 2 to 4 lines of heavy caps, the whole block tilted -3° to -8° (`\frz`), with a slight shear (`\fax`) for the warped feel. Some lines are italic. The newest word flips colour.
+- **Hero mode:** when a word is held longer than 0.45 s, it fills about 90% of the width alone, with the phrase so far running small underneath.
+- **Side caption:** the phrase rotated 90° (`\frz90`), small, along the left edge.
+- **Slice glitch** on some hero words: 3 to 5 horizontal `\clip` bands of the same word, offset ±20 px and alternating colours for 2 to 3 frames.
+
+### Preset 3: `accent-build` (Young Nudy "Judy")
+- Rounded sans, sentence case, **centred in the top third**, at most 2 balanced lines.
+- Earlier words are white and **the newest word is the accent colour** (gold `#FFB43C`), switching back to white when the next word lands.
+- Dark 4 px outline plus a soft shadow. Slight per-word baseline jitter (±3 px, seeded) gives a hand-placed feel.
+- The calmest preset, and a good default for readability.
+
+### Preset 4: `confetti-type` (JID "Sun")
+- Mono or typewriter style (fits Courier-like fonts, but works with any), bold, a **centred 3 to 4 line block**.
+- **Every word gets its own pastel** from a seeded palette (`#9FF5D0 #FFE38A #B7A6FF #FF9FB0 #8FD3FF #F2F2F2`). Colour is set by word index, so renders are repeatable.
+- ±4 px baseline jitter per word, a thick black outline and a drop shadow. A thin underline sometimes appears under the newest word.
+- The block fills up as words are sung and clears when it's full or the phrase ends.
+
+### Preset 5: `echo-stack` (JID "32 Freestyle")
+- The same palette idea as `hero-word`: lime `#E8FF8A` and violet `#9B7BFF` on dark.
+- **Echo stack:** a held word repeats 4 to 5 times vertically, alternating lime and violet, with alpha dropping toward the top (the newest copy at the bottom is solid) and a slight perspective squash (`\fscy` stepping down). Each copy appears about 40 ms after the last, like a trail.
+- **Hero word** as in preset 2, slightly stretched vertically (`\fscy115`).
+- **Running caption** at the bottom: the full phrase, small italic lime caps, always visible.
+- Phrase lines mix italic and upright, with the last word of a phrase in violet.
+
+## How the presets map to code
+- **Emphasis detection** (pure, testable): `held = word.end - word.start`, `long_word = len(text) >= 6`, `phrase_end`, `on_downbeat` (beat within 60 ms). Presets pick per-word treatments from those flags, with no randomness except seeded jitter and colour.
+- **Layout:** measure words with Pillow on the actual font file so `\pos` placement and wrapping match libass.
+- **Everything is libass-native:** `\pos \fad \blur \frz \fax \fscx \fscy \clip \1c \alpha \t`. The two things ASS can't do (true mesh warp and grain) are approximated with shear and rotation, and grain is an ffmpeg video filter on the frame, not the text.
+- **Font:** every preset uses the user's font. Presets only set weight, case, size ratios and colours.
