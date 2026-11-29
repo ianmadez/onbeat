@@ -28,6 +28,8 @@ Mac and Linux: see [docs/install.md](docs/install.md).
 
 ![Step 1: drop in your song](docs/img/step-1-song.png)
 
+![Step 2: paste a YouTube link or upload clips](docs/img/step-2-footage.png)
+
 
 1. **Song.** Upload your track and trim the part you want (15 to 60 seconds works best).
 2. **Lyrics.** Onbeat transcribes them. Fix any wrong word in the editor.

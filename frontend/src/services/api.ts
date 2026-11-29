@@ -30,7 +30,7 @@ export function apiBase(): string {
 export async function uploadAudio(file: File): Promise<AssetRef> {
   const form = new FormData()
   form.append('file', file)
-  const { data } = await http.post('/api/audio/upload', form)
+  const { data } = await http.post('/api/audio/upload', form, { timeout: 0 }) // big files: no timeout
   return data as AssetRef
 }
 
@@ -59,7 +59,7 @@ export async function listFootage(): Promise<AssetRef[]> {
 export async function uploadFootage(file: File): Promise<AssetRef> {
   const form = new FormData()
   form.append('file', file)
-  const { data } = await http.post('/api/footage/upload', form)
+  const { data } = await http.post('/api/footage/upload', form, { timeout: 0 })
   return data as AssetRef
 }
 
@@ -76,7 +76,7 @@ export interface GenerateRequest {
 }
 
 export async function generateTimeline(req: GenerateRequest): Promise<Timeline> {
-  const { data } = await http.post('/api/timeline/generate', req)
+  const { data } = await http.post('/api/timeline/generate', req, { timeout: 5 * 60_000 })
   return data as Timeline
 }
 
@@ -152,7 +152,7 @@ export async function installFont(id: string): Promise<InstalledFont> {
 export async function uploadFont(file: File): Promise<InstalledFont> {
   const form = new FormData()
   form.append('file', file)
-  const { data } = await http.post('/api/fonts/upload', form)
+  const { data } = await http.post('/api/fonts/upload', form, { timeout: 0 })
   return data as InstalledFont
 }
 
@@ -161,4 +161,17 @@ export function errorText(err: unknown): string {
   const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail
   if (typeof detail === 'string') return detail
   return err instanceof Error ? err.message : 'Something went wrong'
+}
+
+/** Streamable URL for an uploaded song (supports seeking). */
+export function audioFileUrl(assetId: string): string {
+  return `${API_BASE}/api/audio/${encodeURIComponent(assetId)}/file`
+}
+
+export function footageFileUrl(assetId: string): string {
+  return `${API_BASE}/api/footage/${encodeURIComponent(assetId)}/file`
+}
+
+export async function deleteFootage(assetId: string): Promise<void> {
+  await http.delete(`/api/footage/${encodeURIComponent(assetId)}`)
 }

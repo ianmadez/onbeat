@@ -1,7 +1,8 @@
 import { renderDownloadUrl } from '../../services/api'
 import type { RenderJob, Timeline, ValidationResult } from '../../types/timeline'
 import { VideoPlayer } from '../VideoPlayer/VideoPlayer'
-import { Badge } from '../Wizard/fields'
+import { CircleAlert, CircleCheck, Download, RotateCcw, TriangleAlert } from 'lucide-react'
+
 import { NavButton } from '../Wizard/StepShell'
 
 export interface RenderExportProps {
@@ -54,110 +55,90 @@ export function RenderExport(props: RenderExportProps) {
       </div>
 
       {props.error && (
-        <div className="rounded-xl border border-red-500/30 bg-red-950/40 p-4 font-mono text-xs text-red-300">
-          <span className="font-bold text-red-400">Error:</span> {props.error}
-        </div>
+        <p role="alert" className="flex items-start gap-2 rounded-xl bg-red-500/10 px-4 py-3 text-sm text-red-200 ring-1 ring-red-400/30">
+          <CircleAlert size={16} className="mt-0.5 shrink-0" aria-hidden /> {props.error}
+        </p>
       )}
 
-      {/* Timeline stats */}
+      {/* What's in the edit */}
       {props.timeline && (
-        <div className="grid grid-cols-3 gap-3">
-          <div className="rounded-xl border border-white/5 bg-black/40 p-4">
-            <div className="font-mono text-[10px] font-bold uppercase tracking-wider text-zinc-500">
-              Clips
+        <dl className="grid grid-cols-3 gap-3">
+          {[
+            ['Clips', String(clipCount)],
+            ['Lyric lines', String(lineCount)],
+            ['Format', 'Vertical 9:16, 1080p'],
+          ].map(([k, v]) => (
+            <div key={k} className="rounded-xl bg-white/[0.04] px-4 py-3 ring-1 ring-white/10">
+              <dt className="text-xs text-zinc-500">{k}</dt>
+              <dd className="mt-0.5 text-base text-white">{v}</dd>
             </div>
-            <div className="mt-1 font-display text-2xl font-black text-white">{clipCount}</div>
-          </div>
-          <div className="rounded-xl border border-white/5 bg-black/40 p-4">
-            <div className="font-mono text-[10px] font-bold uppercase tracking-wider text-zinc-500">
-              Lyric lines
-            </div>
-            <div className="mt-1 font-display text-2xl font-black text-fuchsia-400">{lineCount}</div>
-          </div>
-          <div className="rounded-xl border border-white/5 bg-black/40 p-4">
-            <div className="font-mono text-[10px] font-bold uppercase tracking-wider text-zinc-500">
-              Canvas
-            </div>
-            <div className="mt-1 font-display text-xl font-bold text-cyan-400">
-              {props.timeline.width}×{props.timeline.height}{' '}
-              <span className="font-mono text-xs text-zinc-500">@{props.timeline.fps}FPS</span>
-            </div>
-          </div>
-        </div>
+          ))}
+        </dl>
       )}
 
-      {/* Validation */}
+      {/* Checks */}
       {props.validation && (errors.length > 0 || warnings.length > 0) ? (
-        <div className="space-y-2 rounded-xl border border-white/10 bg-black/40 p-4">
-          <div className="font-mono text-xs font-bold uppercase tracking-wider text-zinc-400 mb-2">
-            Validation
-          </div>
+        <ul className="space-y-2" aria-label="Checks">
           {errors.map((issue, i) => (
-            <div
-              key={`e${i}`}
-              className="flex items-center gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 font-mono text-xs text-red-300"
-            >
-              <Badge tone="error">Error</Badge>
-              <span>{issue.message}</span>
-            </div>
+            <li key={`e${i}`} className="flex items-start gap-2 rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-200 ring-1 ring-red-400/30">
+              <CircleAlert size={16} className="mt-0.5 shrink-0" aria-label="Problem" /> {issue.message}
+            </li>
           ))}
           {warnings.map((issue, i) => (
-            <div
-              key={`w${i}`}
-              className="flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 font-mono text-xs text-amber-300"
-            >
-              <Badge tone="warn">Warning</Badge>
-              <span>{issue.message}</span>
-            </div>
+            <li key={`w${i}`} className="flex items-start gap-2 rounded-lg bg-amber-500/10 px-3 py-2 text-sm text-amber-100 ring-1 ring-amber-400/30">
+              <TriangleAlert size={16} className="mt-0.5 shrink-0" aria-label="Heads up" /> {issue.message}
+            </li>
           ))}
-        </div>
+        </ul>
       ) : props.validation ? (
-        <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 px-4 py-3 font-mono text-xs text-emerald-400">
-          ✓ No issues found.
-        </div>
+        <p className="flex items-center gap-2 text-sm text-emerald-300">
+          <CircleCheck size={16} aria-hidden /> Everything checks out.
+        </p>
       ) : null}
 
       {/* Progress */}
       {props.job && running && (
-        <div className="space-y-2 rounded-xl border border-fuchsia-500/30 bg-black/60 p-5 backdrop-blur-md">
-          <div className="flex justify-between font-mono text-xs text-zinc-300">
-            <span className="flex items-center gap-2">
-              <span className="h-2 w-2 rounded-full bg-fuchsia-400 animate-ping" />
-              Rendering…
-            </span>
-            <span className="font-bold text-fuchsia-400">{Math.round(props.job.progress * 100)}%</span>
+        <div className="space-y-2 rounded-xl bg-white/[0.03] p-4 ring-1 ring-white/10" aria-live="polite">
+          <div className="flex justify-between text-sm text-zinc-300">
+            <span>Making your video…</span>
+            <span className="font-mono tabular-nums text-white">{Math.round(props.job.progress * 100)}%</span>
           </div>
-          <div className="h-2.5 overflow-hidden rounded-full bg-white/10">
-            <div
-              className="h-full rounded-full bg-gradient-to-r from-fuchsia-500 to-cyan-400 transition-all duration-300"
-              style={{ width: `${Math.round(props.job.progress * 100)}%` }}
-            />
+          <div className="h-2 overflow-hidden rounded-full bg-white/10" role="progressbar" aria-valuenow={Math.round(props.job.progress * 100)} aria-valuemin={0} aria-valuemax={100}>
+            <div className="h-full rounded-full bg-gradient-to-r from-blue to-blue-2 transition-all duration-300" style={{ width: `${Math.round(props.job.progress * 100)}%` }} />
           </div>
         </div>
       )}
 
       {/* Output */}
       {done && props.job && (
-        <div className="flex flex-col items-center gap-6 rounded-2xl border border-emerald-500/40 bg-black/70 p-6 backdrop-blur-xl">
-          <div className="flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-wider text-emerald-400">
-            <Badge tone="ok">Done</Badge> Render complete
-          </div>
-
+        <div className="flex flex-col items-center gap-5 rounded-2xl bg-white/[0.03] p-6 ring-1 ring-emerald-400/30">
+          <p className="flex items-center gap-2 text-sm text-emerald-300">
+            <CircleCheck size={16} aria-hidden /> Your video is ready.
+          </p>
           <VideoPlayer src={renderDownloadUrl(props.job.id)} />
-
-          <a
-            href={renderDownloadUrl(props.job.id)}
-            download
-            className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 px-8 py-3.5 font-mono text-xs font-bold uppercase tracking-wider text-black shadow-lg shadow-emerald-950/50 transition-all hover:scale-[1.03] active:scale-[0.98]"
-          >
-            Download MP4
+          <a href={renderDownloadUrl(props.job.id)} download className="btn-primary inline-flex items-center gap-2 rounded-xl px-6 py-3 text-sm font-semibold">
+            <Download size={16} aria-hidden /> Download MP4
           </a>
         </div>
       )}
 
       {failed && props.job && (
-        <div className="rounded-xl border border-red-500/40 bg-red-950/50 p-4 font-mono text-xs text-red-300">
-          Render failed: {props.job.error ?? 'Unknown error'}
+        <div role="alert" className="space-y-3 rounded-xl bg-red-500/10 p-4 ring-1 ring-red-400/30">
+          <p className="flex items-center gap-2 text-sm text-red-200">
+            <CircleAlert size={16} aria-hidden /> The video didn’t finish rendering.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <NavButton variant="secondary" onClick={props.onRender}>
+              <RotateCcw size={14} aria-hidden /> Try again
+            </NavButton>
+            <a href="https://github.com/ianmadez/onbeat/issues" target="_blank" rel="noreferrer" className="rounded-xl px-4 py-2.5 text-sm text-zinc-300 ring-1 ring-white/15 hover:text-white">
+              Report it
+            </a>
+          </div>
+          <details className="text-xs text-zinc-400">
+            <summary className="cursor-pointer hover:text-zinc-200">Show details</summary>
+            <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap rounded-lg bg-black/40 p-3 font-mono text-[11px]">{props.job.error ?? 'Unknown error'}</pre>
+          </details>
         </div>
       )}
     </div>

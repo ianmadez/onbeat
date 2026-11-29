@@ -72,3 +72,19 @@ def test_render_job_lifecycle() -> None:
 
         missing = client.get("/api/render/does-not-exist")
         assert missing.status_code == 404
+
+
+def test_audio_file_streams_with_range(tmp_path):
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    client = TestClient(app)
+    up = client.post("/api/audio/upload", files={"file": ("s.mp3", b"ID3" + b"\x00" * 5000, "audio/mpeg")})
+    assert up.status_code == 200, up.text
+    aid = up.json()["id"]
+    full = client.get(f"/api/audio/{aid}/file")
+    assert full.status_code == 200 and len(full.content) == 5003
+    part = client.get(f"/api/audio/{aid}/file", headers={"Range": "bytes=0-99"})
+    assert part.status_code == 206 and len(part.content) == 100
+    assert client.get("/api/audio/nope/file").status_code == 404

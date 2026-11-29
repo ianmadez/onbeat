@@ -13,7 +13,7 @@ interface ShaderBackdropProps {
  */
 export function ShaderBackdrop({ isBusy = false, children }: ShaderBackdropProps) {
   return (
-    <div className="grain relative min-h-screen w-full overflow-x-hidden bg-ink text-paper">
+    <div className="grain relative min-h-screen w-full overflow-x-clip bg-ink text-paper">
       <div
         aria-hidden
         className="pointer-events-none fixed inset-0 opacity-[0.35]"

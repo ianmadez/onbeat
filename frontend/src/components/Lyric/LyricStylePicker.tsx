@@ -46,9 +46,8 @@ export function LyricStylePicker({ value, onChange, fontFamily, words }: LyricSt
             }`}
           >
             <LyricPreview preset={p.id} fontFamily={fontFamily} words={words} compact className="rounded-lg" />
-            <span className="px-1">
-              <span className={`block text-sm font-semibold ${active ? 'text-white' : 'text-zinc-300'}`}>{p.name}</span>
-              <span className="mt-0.5 block text-xs leading-snug text-zinc-500">{p.blurb}</span>
+            <span className={`px-1 text-sm font-medium ${active ? 'text-white' : 'text-zinc-400'}`} title={p.blurb}>
+              {p.name}
             </span>
           </button>
         )

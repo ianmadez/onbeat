@@ -3,7 +3,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAudioAnalysis } from '../../hooks/useAudioAnalysis'
 import { useRenderJob } from '../../hooks/useRenderJob'
 import { useTimeline } from '../../hooks/useTimeline'
-import { errorText, fetchYouTube, listFootage, listTemplates, uploadFootage } from '../../services/api'
+import { ArrowRight, Check } from 'lucide-react'
+
+import { audioFileUrl, deleteFootage, errorText, fetchYouTube, listFootage, listTemplates, uploadFootage } from '../../services/api'
 import type { AssetRef, LyricPreset, TemplateInfo, WordOut } from '../../types/timeline'
 import { AudioTrimmer, type Snippet } from '../AudioTrimmer/AudioTrimmer'
 import { FootageInput } from '../FootageInput/FootageInput'
@@ -125,14 +127,23 @@ export function OnbeatWizard() {
     })
 
     const handleUploadFootage = async (file: File) => {
-        await uploadFootage(file)
+        const asset = await uploadFootage(file)
         await refreshFootage()
+        setSelected((prev) => (prev.includes(asset.id) ? prev : [...prev, asset.id])) // use what you just added
+        return asset
     }
 
     const handleFetchYouTube = async (url: string) => {
         const asset = await fetchYouTube(url)
         await refreshFootage()
         setSelected((prev) => (prev.includes(asset.id) ? prev : [...prev, asset.id]))
+        return asset
+    }
+
+    const handleDeleteFootage = async (id: string) => {
+        await deleteFootage(id)
+        setSelected((prev) => prev.filter((x) => x !== id))
+        await refreshFootage()
     }
 
     const handleClearAudio = () => {
@@ -148,6 +159,28 @@ export function OnbeatWizard() {
         (step === 3 && templateName !== '') ||
         step === 4
 
+    // Why Next is greyed out, in plain words.
+    const blockedReason =
+        step === 1
+            ? audio.state.stage === 'uploading' || audio.state.stage === 'analyzing'
+                ? 'Hang on, still listening to your song…'
+                : 'Choose a song first'
+            : step === 2
+              ? 'Pick at least one clip'
+              : step === 3
+                ? 'Pick a cut style'
+                : ''
+
+    // Export: build the edit automatically on arrival, and again whenever the
+    // inputs changed since the last build, so the only button is "Make the MP4".
+    const builtFor = useRef<string | null>(null)
+    const paramsKey = JSON.stringify([templateName, buildParams()])
+    useEffect(() => {
+        if (step !== 5 || !templateName || timeline.busy || builtFor.current === paramsKey) return
+        builtFor.current = paramsKey
+        void timeline.generate({ template: templateName, params: JSON.parse(paramsKey)[1] }, beatsAbs)
+    }, [step, paramsKey, templateName, timeline, beatsAbs])
+
     const isBusy =
         audio.state.stage === 'uploading' ||
         audio.state.stage === 'analyzing' ||
@@ -160,9 +193,12 @@ export function OnbeatWizard() {
                 Back
             </NavButton>
             {step < 5 ? (
-                <NavButton onClick={() => setStep((s) => Math.min(5, s + 1))} disabled={!canNext}>
-                    Next
-                </NavButton>
+                <span className="flex items-center gap-3">
+                    {!canNext && blockedReason && <span className="hidden text-sm text-zinc-500 sm:inline">{blockedReason}</span>}
+                    <NavButton onClick={() => setStep((s) => Math.min(5, s + 1))} disabled={!canNext}>
+                        Next <ArrowRight size={16} aria-hidden />
+                    </NavButton>
+                </span>
             ) : null}
         </>
     )
@@ -237,7 +273,7 @@ export function OnbeatWizard() {
                                         }`}
                                     >
                                         <span className={`font-mono text-xs tabular-nums ${active ? 'text-blue-2' : 'text-zinc-500'}`}>
-                                            {complete ? '✓' : String(s.id).padStart(2, '0')}
+                                            {complete ? <Check size={13} strokeWidth={3} aria-label="done" className="inline" /> : String(s.id).padStart(2, '0')}
                                         </span>
                                         <span>
                                             <span className={`block font-display text-lg leading-tight ${active ? 'text-white' : 'text-zinc-300'}`}>
@@ -292,6 +328,7 @@ export function OnbeatWizard() {
                             }
                             onUpload={handleUploadFootage}
                             onFetchYouTube={handleFetchYouTube}
+                            onDelete={handleDeleteFootage}
                         />
                 </StepShell>
             )}
@@ -336,6 +373,7 @@ export function OnbeatWizard() {
                         beats={beatsDisp}
                         onBeats={onBeatsEdited}
                         snippet={snippet}
+                        audioSrc={audio.state.stage === 'done' ? audioFileUrl(audio.state.asset.id) : null}
                     />
                 </StepShell>
             )}

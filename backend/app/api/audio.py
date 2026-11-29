@@ -6,6 +6,7 @@ import asyncio
 from pathlib import Path
 
 from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from ..core.config import get_settings
@@ -100,3 +101,13 @@ def _to_result(job_id: str) -> AnalysisResult:
         bpm=job.bpm,
         duration=job.duration,
     )
+
+
+@router.get("/{asset_id}/file")
+async def audio_file(asset_id: str) -> FileResponse:
+    """Stream the uploaded song to the browser (players in the Song and Lyrics
+    steps). FileResponse answers Range requests, so seeking works."""
+    asset = library.load_asset(library.AUDIO_KIND, asset_id)
+    if asset is None or not Path(asset.path).is_file():
+        raise HTTPException(status_code=404, detail="Audio asset not found")
+    return FileResponse(asset.path, media_type=asset.mime or "audio/mpeg", filename=asset.filename)

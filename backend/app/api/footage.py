@@ -6,6 +6,7 @@ import asyncio
 from pathlib import Path
 
 from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from ..core.config import get_settings
@@ -61,3 +62,12 @@ async def delete_footage(asset_id: str) -> dict[str, bool]:
     if not success:
         raise HTTPException(status_code=404, detail="Footage asset not found")
     return {"ok": True}
+
+
+@router.get("/{asset_id}/file")
+async def footage_file(asset_id: str) -> FileResponse:
+    """Stream a clip (thumbnails/previews in the Footage step; Range-capable)."""
+    asset = library.load_asset(library.FOOTAGE_KIND, asset_id)
+    if asset is None or not Path(asset.path).is_file():
+        raise HTTPException(status_code=404, detail="Footage asset not found")
+    return FileResponse(asset.path, media_type=asset.mime or "video/mp4")

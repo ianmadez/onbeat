@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 
 import { useFonts } from '../../hooks/useFonts'
 import { errorText, searchFonts, type CatalogFont } from '../../services/api'
+import { Search, Upload } from 'lucide-react'
+
 import { Spinner } from '../Wizard/fields'
 
 const CATEGORIES = [
@@ -34,8 +36,10 @@ export function FontBrowser({ label, value, onChange }: FontBrowserProps) {
   const [uploading, setUploading] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
+  const [showMore, setShowMore] = useState(false)
 
   useEffect(() => {
+    if (!showMore) return // only search once the panel is open
     let live = true
     const id = window.setTimeout(() => {
       setSearching(true)
@@ -48,7 +52,7 @@ export function FontBrowser({ label, value, onChange }: FontBrowserProps) {
       live = false
       window.clearTimeout(id)
     }
-  }, [query, category])
+  }, [query, category, showMore])
 
   const installed = new Set(fonts.map((f) => f.family.toLowerCase()))
 
@@ -84,7 +88,7 @@ export function FontBrowser({ label, value, onChange }: FontBrowserProps) {
 
   return (
     <fieldset className="space-y-4">
-      <legend className="label mb-3">{label}</legend>
+      <legend className="sr-only">{label}</legend>
 
       {/* Your fonts */}
       <div role="radiogroup" aria-label={`${label}: your fonts`} className="flex flex-wrap gap-2">
@@ -122,8 +126,19 @@ export function FontBrowser({ label, value, onChange }: FontBrowserProps) {
               <Spinner /> Uploading…
             </span>
           ) : (
-            '+ Upload .ttf / .otf'
+            <span className="inline-flex items-center gap-1.5">
+              <Upload size={14} aria-hidden /> Upload .ttf / .otf
+            </span>
           )}
+        </button>
+        <button
+          type="button"
+          aria-expanded={showMore}
+          aria-controls="more-fonts"
+          onClick={() => setShowMore((v) => !v)}
+          className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm transition ${showMore ? 'bg-white text-ink' : 'text-zinc-300 ring-1 ring-white/15 hover:text-white'}`}
+        >
+          <Search size={14} aria-hidden /> More fonts
         </button>
         <input
           ref={fileRef}
@@ -136,8 +151,9 @@ export function FontBrowser({ label, value, onChange }: FontBrowserProps) {
       </div>
       {error && <p className="text-sm text-amber-300">Couldn't load your fonts ({error}). Is the backend running?</p>}
 
-      {/* Google Fonts */}
-      <div className="rounded-xl bg-ink-2 ring-1 ring-white/10">
+      {/* Google Fonts, opened on demand */}
+      {showMore && (
+      <div id="more-fonts" className="rounded-xl bg-ink-2 ring-1 ring-white/10">
         <div className="flex flex-col gap-2 border-b border-white/10 p-3 sm:flex-row sm:items-center">
           <label className="relative flex-1">
             <span className="sr-only">Search Google Fonts</span>
@@ -145,7 +161,7 @@ export function FontBrowser({ label, value, onChange }: FontBrowserProps) {
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search 1,900 Google Fonts…"
+              placeholder="Search Google Fonts…"
               className="w-full rounded-lg bg-ink px-3 py-2 text-sm text-white placeholder:text-zinc-500 ring-1 ring-white/10 outline-none focus:ring-blue"
             />
           </label>
@@ -204,7 +220,8 @@ export function FontBrowser({ label, value, onChange }: FontBrowserProps) {
           })}
         </ul>
       </div>
-      <p aria-live="polite" className="min-h-5 text-sm text-zinc-400">
+      )}
+      <p aria-live="polite" className="text-sm text-zinc-400 empty:hidden">
         {message}
       </p>
     </fieldset>

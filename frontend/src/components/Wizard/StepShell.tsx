@@ -25,7 +25,7 @@ export function StepShell({ step, title, subtitle, badge, footer, children }: St
         {String(step).padStart(2, '0')}
       </span>
 
-      <header className="relative px-6 pt-7 pb-6 sm:px-9 sm:pt-9">
+      <header className="relative px-6 pt-7 pb-6 pr-28 sm:px-9 sm:pt-9 sm:pr-48">
         <p className="label">Step {step} of 5</p>
         <h2 id={`step-${step}-title`} className="mt-2 text-3xl text-white sm:text-4xl">
           {title}

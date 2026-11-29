@@ -1,5 +1,7 @@
-import { useRef, useState } from 'react'
-import { errorText } from '../../services/api'
+import { useEffect, useRef, useState } from 'react'
+import { Check, CircleAlert, CircleCheck, Film, Link2, Trash2, Upload } from 'lucide-react'
+
+import { errorText, footageFileUrl } from '../../services/api'
 import type { AssetRef } from '../../types/timeline'
 import { Spinner } from '../Wizard/fields'
 import { NavButton } from '../Wizard/StepShell'
@@ -9,184 +11,207 @@ export interface FootageInputProps {
   loading: boolean
   selected: string[]
   onToggle: (id: string) => void
-  onUpload: (file: File) => Promise<void> | void
-  onFetchYouTube?: (url: string) => Promise<void> | void
+  onUpload: (file: File) => Promise<AssetRef | void> | void
+  onFetchYouTube?: (url: string) => Promise<AssetRef | void> | void
+  onDelete?: (id: string) => Promise<void> | void
 }
+
+const looksLikeYouTube = (url: string) => /(youtube\.com|youtu\.be)\//i.test(url)
 
 export function FootageInput(props: FootageInputProps) {
   const inputRef = useRef<HTMLInputElement | null>(null)
   const [ytUrl, setYtUrl] = useState('')
-  const [activeTab, setActiveTab] = useState<'youtube' | 'upload'>('youtube')
-  const [isFetching, setIsFetching] = useState(false)
-  const [isUploading, setIsUploading] = useState(false)
-  const [uploadError, setUploadError] = useState<string | null>(null)
-  const [fetchError, setFetchError] = useState<string | null>(null)
+  const [busy, setBusy] = useState<'youtube' | 'upload' | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [added, setAdded] = useState<AssetRef | null>(null)
+  const [deleting, setDeleting] = useState<string | null>(null)
+  const cardRefs = useRef(new Map<string, HTMLButtonElement>())
 
-  const handleUpload = async (file: File) => {
-    setIsUploading(true)
-    setUploadError(null)
+  // Bring a just-added clip into view so it's obvious it arrived.
+  useEffect(() => {
+    if (added) cardRefs.current.get(added.id)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+  }, [added, props.footage])
+
+  const run = async (kind: 'youtube' | 'upload', job: () => Promise<AssetRef | void> | void) => {
+    setBusy(kind)
+    setError(null)
+    setAdded(null)
     try {
-      await props.onUpload(file)
-    } catch (err: unknown) {
-      setUploadError(errorText(err))
+      const asset = await job()
+      if (asset) setAdded(asset)
+      if (kind === 'youtube') setYtUrl('')
+    } catch (err) {
+      setError(errorText(err))
     } finally {
-      setIsUploading(false)
+      setBusy(null)
     }
   }
 
-  const handleFetch = async () => {
-    if (!ytUrl.trim() || !props.onFetchYouTube || isFetching) return
-    setIsFetching(true)
-    setFetchError(null)
-    try {
-      await props.onFetchYouTube(ytUrl.trim())
-      setYtUrl('')
-    } catch (err: unknown) {
-      setFetchError(errorText(err))
-    } finally {
-      setIsFetching(false)
+  const fetchYt = () => {
+    const url = ytUrl.trim()
+    if (!url || !props.onFetchYouTube || busy) return
+    if (!looksLikeYouTube(url)) {
+      setError('That doesn’t look like a YouTube link. It should start with youtube.com or youtu.be.')
+      return
     }
+    void run('youtube', () => props.onFetchYouTube!(url))
   }
 
   return (
     <div className="space-y-6">
-      {/* Source selector */}
-      <div className="flex items-center gap-2 border-b border-white/10 pb-4">
-        <button
-          type="button"
-          onClick={() => setActiveTab('upload')}
-          className={`cursor-pointer rounded-lg px-4 py-2 text-xs font-semibold transition-all ${
-            activeTab === 'upload'
-              ? 'bg-fuchsia-500/20 text-fuchsia-300 border border-fuchsia-500/40'
-              : 'text-zinc-500 hover:text-zinc-300'
-          }`}
-        >
-          Upload
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab('youtube')}
-          className={`cursor-pointer rounded-lg px-4 py-2 text-xs font-semibold transition-all ${
-            activeTab === 'youtube'
-              ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-              : 'text-zinc-500 hover:text-zinc-300'
-          }`}
-        >
-          YouTube
-        </button>
-      </div>
-
-      {activeTab === 'upload' ? (
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      {/* Add footage: link first, upload second */}
+      <div className="space-y-3">
+        <label htmlFor="yt-url" className="label">
+          Paste a YouTube link
+        </label>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <div className="relative flex-1">
+            <Link2 size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" aria-hidden />
+            <input
+              id="yt-url"
+              type="url"
+              inputMode="url"
+              placeholder="https://youtu.be/…"
+              value={ytUrl}
+              disabled={busy === 'youtube'}
+              onChange={(e) => {
+                setYtUrl(e.target.value)
+                setError(null)
+              }}
+              onKeyDown={(e) => e.key === 'Enter' && fetchYt()}
+              className="w-full rounded-xl bg-ink py-3 pl-9 pr-3 text-sm text-white ring-1 ring-white/10 outline-none placeholder:text-zinc-600 focus:ring-2 focus:ring-blue disabled:opacity-50"
+            />
+          </div>
+          <NavButton onClick={fetchYt} disabled={!ytUrl.trim()} loading={busy === 'youtube'} className="py-3">
+            {busy === 'youtube' ? 'Getting clip…' : 'Get clip'}
+          </NavButton>
+          <span className="self-center text-sm text-zinc-500">or</span>
           <input
             ref={inputRef}
             type="file"
             accept="video/*,.mp4,.mov,.mkv,.webm,.avi,.m4v"
             className="hidden"
-            onChange={(event) => {
-              const file = event.target.files?.[0]
-              if (file) void handleUpload(file)
-              event.target.value = ''
+            onChange={(e) => {
+              const file = e.target.files?.[0]
+              if (file) void run('upload', () => props.onUpload(file))
+              e.target.value = ''
             }}
           />
-          <NavButton onClick={() => inputRef.current?.click()} loading={isUploading} className="py-3">
-            {isUploading ? 'Uploading…' : 'Upload a clip'}
+          <NavButton variant="secondary" onClick={() => inputRef.current?.click()} loading={busy === 'upload'} className="py-3">
+            {busy !== 'upload' && <Upload size={16} aria-hidden />}
+            {busy === 'upload' ? 'Uploading…' : 'Upload a clip'}
           </NavButton>
-          {props.loading && !isUploading && (
-            <span className="inline-flex items-center gap-2 text-sm text-zinc-400">
-              <Spinner /> Loading your clips…
-            </span>
-          )}
-          {uploadError && <p role="alert" className="text-sm text-red-300">{uploadError}</p>}
         </div>
-      ) : (
-        <div className="space-y-3">
-          <div className="flex flex-col gap-3 sm:flex-row">
-            <input
-              type="url"
-              placeholder="Paste a YouTube URL (e.g. https://youtu.be/...)"
-              value={ytUrl}
-              disabled={isFetching}
-              onChange={(event) => setYtUrl(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') void handleFetch()
-              }}
-              className="flex-1 rounded-xl border border-white/10 bg-black/50 px-4 py-3 text-xs text-white outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 disabled:opacity-50"
-            />
-            <NavButton onClick={() => void handleFetch()} disabled={!ytUrl.trim()} loading={isFetching} className="py-3">
-              {isFetching ? 'Downloading…' : 'Get clip'}
-            </NavButton>
-          </div>
 
-          {isFetching && (
-            <p className="text-sm text-zinc-400" aria-live="polite">
-              Downloading from YouTube. Long videos can take a minute or two.
+        <div aria-live="polite">
+          {busy === 'youtube' && (
+            <p className="flex items-center gap-2 text-sm text-zinc-400">
+              <Spinner /> Downloading from YouTube. Long videos can take a minute or two.
             </p>
           )}
-          {fetchError && (
-            <div className="rounded-xl border border-red-500/30 bg-red-950/40 p-3 font-mono text-xs text-red-300">
-              {fetchError}
-            </div>
+          {added && !busy && (
+            <p className="flex items-center gap-2 rounded-xl bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200 ring-1 ring-emerald-400/30">
+              <CircleCheck size={16} className="shrink-0" aria-hidden />
+              Got it: <span className="truncate font-medium text-white">{added.filename}</span> is in your clips and selected.
+            </p>
+          )}
+          {error && (
+            <p role="alert" className="flex items-start gap-2 rounded-xl bg-red-500/10 px-4 py-3 text-sm text-red-200 ring-1 ring-red-400/30">
+              <CircleAlert size={16} className="mt-0.5 shrink-0" aria-hidden /> {error}
+            </p>
           )}
         </div>
-      )}
+      </div>
 
-      {/* Library grid */}
-      {props.footage.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-white/10 bg-white/[0.01] px-6 py-12 text-center">
-          <p className="text-xs uppercase tracking-wider text-zinc-400">No footage yet</p>
-          <p className="mt-1 text-xs text-zinc-600">
-            Upload clips or fetch from YouTube to cut across the beat grid.
+      {/* Library */}
+      <section aria-labelledby="clips-h" className="space-y-3">
+        <div className="flex items-baseline justify-between">
+          <h3 id="clips-h" className="text-base text-white">
+            Your clips
+          </h3>
+          <span className="text-xs text-zinc-500">
+            {props.selected.length ? `${props.selected.length} selected, used in this order` : 'Tap clips to use them'}
+          </span>
+        </div>
+
+        {props.loading ? (
+          <p className="flex items-center gap-2 text-sm text-zinc-400">
+            <Spinner /> Loading your clips…
           </p>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3">
-          {props.footage.map((asset) => {
-            const selectedIndex = props.selected.indexOf(asset.id)
-            const isSelected = selectedIndex !== -1
-
-            return (
-              <div
-                key={asset.id}
-                onClick={() => props.onToggle(asset.id)}
-                className={`group relative cursor-pointer overflow-hidden rounded-xl border p-4 transition-all duration-300 ${
-                  isSelected
-                    ? 'border-cyan-500/60 bg-cyan-500/10 shadow-[0_0_20px_rgba(6,182,212,0.15)]'
-                    : 'border-white/10 bg-black/40 hover:border-white/20 hover:bg-white/[0.02]'
-                }`}
-              >
-                <div className="flex items-start justify-between">
-                  <div className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-white/5 font-mono text-xs font-bold text-zinc-400">
-                    {isSelected ? <span className="text-cyan-400 font-bold">#{selectedIndex + 1}</span> : null}
-                  </div>
-                  <span
-                    className={`px-2 py-0.5 rounded text-[10px] font-semibold ${
-                      isSelected ? 'bg-cyan-400/20 text-cyan-300' : 'bg-white/5 text-zinc-500'
-                    }`}
+        ) : props.footage.length === 0 ? (
+          <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-white/15 px-6 py-12 text-center">
+            <Film size={22} className="text-zinc-500" aria-hidden />
+            <p className="text-sm text-zinc-300">No clips yet</p>
+            <p className="text-xs text-zinc-500">Paste a YouTube link or upload a video. It gets cut on the beat of your song.</p>
+          </div>
+        ) : (
+          <ul className="grid grid-cols-2 gap-3 md:grid-cols-3">
+            {props.footage.map((asset) => {
+              const order = props.selected.indexOf(asset.id)
+              const isSelected = order !== -1
+              const isNew = added?.id === asset.id
+              return (
+                <li key={asset.id} className="group relative">
+                  <button
+                    ref={(el) => {
+                      if (el) cardRefs.current.set(asset.id, el)
+                      else cardRefs.current.delete(asset.id)
+                    }}
+                    type="button"
+                    role="checkbox"
+                    aria-checked={isSelected}
+                    onClick={() => props.onToggle(asset.id)}
+                    className={`block w-full overflow-hidden rounded-xl text-left transition ${
+                      isSelected ? 'ring-2 ring-blue' : 'ring-1 ring-white/10 hover:ring-white/30'
+                    } ${isNew ? 'animate-rise' : ''}`}
                   >
-                    {isSelected ? 'Selected' : 'Select'}
-                  </span>
-                </div>
-
-                <div className="mt-4 truncate font-display text-sm font-bold text-white">
-                  {asset.filename}
-                </div>
-
-                <div className="mt-2 flex items-center gap-3 text-[11px] text-zinc-500">
-                  <span>{(asset.size / (1024 * 1024)).toFixed(1)} MB</span>
-                  <span className="text-zinc-400">{isSelected ? 'Click to remove' : 'Click to select'}</span>
-                </div>
-              </div>
-            )
-          })}
-        </div>
-      )}
-
-      {props.selected.length > 1 && (
-        <div className="rounded-xl border border-white/5 bg-white/5 px-4 py-3 text-xs text-zinc-400">
-          Clips play in selection order across the beat grid.
-        </div>
-      )}
+                    <span className="relative block aspect-video bg-ink-3">
+                      {/* first frame as a thumbnail; metadata only, no autoplay */}
+                      <video src={`${footageFileUrl(asset.id)}#t=1`} preload="metadata" muted playsInline className="h-full w-full object-cover" aria-hidden tabIndex={-1} />
+                      {isSelected && (
+                        <span className="absolute left-2 top-2 flex h-6 min-w-6 items-center justify-center rounded-full bg-blue px-1.5 text-xs font-semibold text-white">
+                          {order + 1}
+                        </span>
+                      )}
+                      {isNew && <span className="absolute right-2 top-2 rounded-full bg-emerald-500 px-2 py-0.5 text-[11px] font-semibold text-ink">New</span>}
+                    </span>
+                    <span className="flex items-center gap-2 px-3 py-2">
+                      <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded ${isSelected ? 'bg-blue' : 'ring-1 ring-white/30'}`}>
+                        {isSelected && <Check size={12} strokeWidth={3} aria-hidden />}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm text-white">{asset.filename}</span>
+                        <span className="block text-xs text-zinc-500">{(asset.size / (1024 * 1024)).toFixed(1)} MB</span>
+                      </span>
+                    </span>
+                  </button>
+                  {props.onDelete && (
+                    <button
+                      type="button"
+                      aria-label={`Delete ${asset.filename}`}
+                      disabled={deleting === asset.id}
+                      onClick={async () => {
+                        if (!window.confirm(`Delete “${asset.filename}” from your clips?`)) return
+                        setDeleting(asset.id)
+                        try {
+                          await props.onDelete!(asset.id)
+                        } catch (err) {
+                          setError(errorText(err))
+                        } finally {
+                          setDeleting(null)
+                        }
+                      }}
+                      className="absolute bottom-2 right-2 rounded-lg bg-ink/80 p-1.5 text-zinc-400 opacity-0 ring-1 ring-white/10 transition group-focus-within:opacity-100 group-hover:opacity-100 hover:text-red-300 disabled:opacity-100"
+                    >
+                      {deleting === asset.id ? <Spinner /> : <Trash2 size={14} aria-hidden />}
+                    </button>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </section>
     </div>
   )
 }

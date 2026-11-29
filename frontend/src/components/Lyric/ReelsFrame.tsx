@@ -60,7 +60,7 @@ function Action({ icon, count }: { icon: ReactNode; count?: string }) {
 export function ReelsFrame({
   children,
   username = 'your.artist.name',
-  caption = 'new single out friday 🔊 lyrics on every beat',
+  caption = 'new single out friday, lyrics on every beat',
   audio = 'Original audio',
   className = '',
 }: ReelsFrameProps) {
