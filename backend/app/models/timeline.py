@@ -270,6 +270,9 @@ class Timeline(CamelModel):
     background: str = "#000000"
     audio: AudioTrack | None = None
     scenes: list[Scene] = Field(default_factory=list)
+    #: Detected song beats in timeline seconds (snippet-relative). Drives the
+    #: footage punch-in and lyric kicks at render time.
+    beats: list[float] = Field(default_factory=list)
 
     # ── helpers ──────────────────────────────────────────────────────────
     def scene_size(self, scene: Scene) -> tuple[int, int]:

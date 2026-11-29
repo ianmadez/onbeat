@@ -2,6 +2,11 @@
 
 Newest first. One entry per choice: what, why, what we gave up.
 
+## 2026-11-30: Lyric presets never repaint the footage; the beat drives the edit
+**What:** The footage comes from the artist (often YouTube), so presets only style the words. grain-stamp's forced mono grain was removed. The song's beats now drive a footage punch-in (harder on cuts) and a lyric kick.
+**Why:** Ian: the feature is "your lyrics over your chosen footage", and cuts and beats should hit harder.
+**Gave up:** the full Animals film look. That could come back later as an opt-in "footage look" that's separate from lyric style.
+
 ## 2026-11-30: Short clips hold their last frame instead of shrinking the edit
 **What:** A clip shorter than its beat slot plays from 0 and freezes on its last frame until the cut.
 **Why:** The old clamp made the video shorter than the song and broke the beat grid.

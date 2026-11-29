@@ -130,7 +130,9 @@ def build_ass(
         from .lyric_presets import render_events
 
         return header + "\n".join(
-            render_events(lyric_track, style, width, height, offset=base_offset)
+            render_events(
+                lyric_track, style, width, height, offset=base_offset, beats=timeline.beats
+            )
         )
     events = []
 

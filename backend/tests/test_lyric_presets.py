@@ -139,3 +139,41 @@ def test_libass_renders_preset(tmp_path, preset):
     )
     assert proc.returncode == 0, proc.stderr
     assert out.stat().st_size > 2000  # something was drawn on black
+
+
+# ── beat sync ──────────────────────────────────────────────────────────────
+
+from app.services.compiler.filter_builder import (  # noqa: E402
+    PUNCH_BEAT,
+    PUNCH_CUT,
+    beat_punch_filter,
+)
+
+
+def test_punch_filter_cuts_hit_harder_than_beats():
+    chain = beat_punch_filter([0.5, 1.0, 1.5], cuts=[1.02], width=W, height=H, total=3.0)
+    assert chain is not None and chain.endswith(f"crop={W}:{H}")
+    assert f"{PUNCH_CUT:g}*between(t,1.000" in chain  # cut snapped onto the beat
+    assert f"{PUNCH_BEAT:g}*between(t,0.500" in chain
+    assert chain.count("between(") == 3
+
+
+def test_punch_filter_none_without_hits():
+    assert beat_punch_filter([], [], W, H, 3.0) is None
+
+
+def test_lyric_kicks_land_on_beats():
+    style = LyricStyle(preset="accent-build")
+    events = render_events(track(), style, W, H, beats=[1.0])
+    kicked = [e for e in events if r"\fscx108" in e]
+    assert kicked, "a word on screen at 1.0 s should kick"
+    plain = render_events(track(), style, W, H)
+    assert not [e for e in plain if r"\fscx108" in e]
+
+
+def test_hero_words_do_not_kick():
+    events = render_events(track(), LyricStyle(preset="echo-stack"), W, H, beats=[1.0, 2.5, 4.5])
+    echo_copies = [e for e in events if r"\fscy" in e and r"\alpha" in e]
+    assert echo_copies
+    for e in echo_copies:
+        assert r"\fscx108" not in e

@@ -1,6 +1,6 @@
 # CLAUDE.md: Onbeat
 
-Open source, local-first app that turns a song plus footage into a beat-synced lyric video (vertical 1080x1920 by default). Built for artists, most of whom don't code. Free to use, with a donation link.
+Open source, local-first app: an artist drops in their song, pulls footage from YouTube (or uploads it), and gets a 9:16 lyric video with cuts and punches on the song's beats and an animated lyric preset over the footage. Lyric presets style the words only and never repaint the footage. Built for artists, most of whom don't code. Free to use, with a donation link.
 
 Ian is a developer: keep it short and plain. Start each session with `ROADMAP.md`, then open only the `docs/` file for the task at hand.
 
@@ -25,6 +25,9 @@ Ian is a developer: keep it short and plain. Start each session with `ROADMAP.md
 | Render | `backend/app/services/renderer/engine.py` |
 | Timeline schema | `backend/app/models/timeline.py` ⇄ `frontend/src/types/timeline.ts` ⇄ `docs/schema/` (keep all three in sync) |
 | UI | `frontend/src/` (React 19 + Vite + Tailwind 4) |
+
+## Running it
+`start.bat` in the root starts the backend (:8000) and frontend (:5173) and opens the app.
 
 ## Checking work
 Ian does the visual walk. Claude reads the changed paths end to end, then runs:

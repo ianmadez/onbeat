@@ -27,8 +27,49 @@ from pathlib import Path
 from typing import Callable, Iterable
 
 from ...models.timeline import Clip, Scene, Timeline
-from .lyric_presets import FRAME_FILTERS
 from .transitions import xfade_name
+
+#: Punch strength (extra zoom) and decay. Cuts hit hardest, beats lightly.
+PUNCH_CUT = 0.09
+PUNCH_BEAT = 0.035
+PUNCH_DECAY = 0.18
+#: Keep the ffmpeg expression bounded on long renders.
+PUNCH_MAX_HITS = 240
+
+
+def beat_punch_filter(
+    beats: list[float],
+    cuts: list[float],
+    width: int,
+    height: int,
+    total: float,
+) -> str | None:
+    """A per-frame zoom that kicks on each beat and decays (``scale`` + ``crop``).
+
+    Each hit adds ``amp * (1 - (t - b) / decay)`` for ``t`` in ``[b, b + decay]``.
+    A cut within 60 ms of a beat counts as a cut (strong) hit. Returns ``None``
+    when there is nothing to hit.
+    """
+    hits: dict[float, float] = {}
+    for b in beats:
+        if 0.0 <= b < total:
+            hits[round(b, 3)] = PUNCH_BEAT
+    for c in cuts:
+        if 0.0 < c < total:
+            near = [b for b in hits if abs(b - c) <= 0.06]
+            key = near[0] if near else round(c, 3)
+            hits[key] = PUNCH_CUT
+    if not hits:
+        return None
+    terms = [
+        f"{amp:g}*between(t,{b:.3f},{b + PUNCH_DECAY:.3f})*(1-(t-{b:.3f})/{PUNCH_DECAY:g})"
+        for b, amp in sorted(hits.items())[:PUNCH_MAX_HITS]
+    ]
+    zoom = "1+" + "+".join(terms)
+    return (
+        f"scale=w='trunc({width}*({zoom})/2)*2':h=-2:eval=frame,"
+        f"crop={width}:{height}"
+    )
 
 #: Diffusion's ``DEFAULT_DURATION_FRAMES`` = 16 * 30 @ 30 fps.
 DEFAULT_DURATION = 16.0
@@ -260,10 +301,12 @@ def build_ffmpeg_command(
 
     total = cumulative[-1]
 
-    # ── preset frame treatment (e.g. grain-stamp film grain) ───────────────
-    lyric_style = scene.lyric_tracks[0].style if scene.lyric_tracks else None
-    if lyric_style is not None and lyric_style.preset in FRAME_FILTERS:
-        current = graph.add(FRAME_FILTERS[lyric_style.preset], [current])
+    # ── beat punch: footage zooms in on the song's beats, harder on cuts ───
+    # Applied before the lyrics overlay so text stays rock steady.
+    cut_times = [cumulative[i - 1] for i in range(1, n)]
+    punch = beat_punch_filter(timeline.beats, cut_times, width, height, total)
+    if punch:
+        current = graph.add(punch, [current])
 
     # ── ASS overlay ────────────────────────────────────────────────────────
     fonts_dir = Path(__file__).resolve().parents[2] / "assets" / "fonts"

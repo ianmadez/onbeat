@@ -27,7 +27,7 @@ from app.models.timeline import (  # noqa: E402
 )
 from app.services.compiler.ass_generator import write_ass  # noqa: E402
 from app.services.compiler.filter_builder import _escape_filter_path  # noqa: E402
-from app.services.compiler.lyric_presets import FRAME_FILTERS, PRESETS  # noqa: E402
+from app.services.compiler.lyric_presets import PRESETS  # noqa: E402
 from app.templates.base import fonts_dir  # noqa: E402
 
 #: (word, start, end). Held words (>=0.45 s) trigger hero / echo / emphasis.
@@ -46,7 +46,8 @@ def timeline_for(preset: str, font: str) -> Timeline:
         lines.append(LyricLine(id=f"l{k}", text=" ".join(t for t, _, _ in row), start=row[0][1], end=row[-1][2], words=words))
     style = LyricStyle(font_family=font, font_size=84, preset=preset)
     scene = Scene(id="main", lyric_tracks=[LyricTrack(id="lyrics", style=style, lines=lines)])
-    return Timeline(width=1080, height=1920, fps=30, scenes=[scene])
+    beats = [round(0.5 * k, 2) for k in range(1, int(DURATION / 0.5))]  # 120 BPM
+    return Timeline(width=1080, height=1920, fps=30, scenes=[scene], beats=beats)
 
 
 def main() -> None:
@@ -64,11 +65,9 @@ def main() -> None:
             continue
         tl = timeline_for(preset, args.font)
         ass = write_ass(tl, tl.scenes[0], tl.scenes[0].lyric_tracks[0], out / f"{preset}.ass")
-        frame = FRAME_FILTERS.get(preset)
         vf = ",".join(
             part
             for part in (
-                frame,
                 f"subtitles='{_escape_filter_path(ass)}':fontsdir='{fonts}'",
                 "fps=1/0.3,scale=270:-2,tile=6x3:padding=4:color=white",
             )

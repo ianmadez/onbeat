@@ -135,7 +135,16 @@ async def generate(req: TemplateRequest) -> Timeline:
         raise HTTPException(
             status_code=404, detail=f"Unknown template '{req.template}'"
         )
-    timeline = template.render(_build_context(req.params))
+    ctx = _build_context(req.params)
+    timeline = template.render(ctx)
+    # Keep the song's beats (in timeline time) so the render can hit them.
+    if not timeline.beats and ctx.beat_grid:
+        start = float(req.params.get("audio_start", 0.0))
+        ends = [c.end or 0.0 for s in timeline.scenes for t in s.video_tracks for c in t.clips]
+        length = max(ends, default=ctx.target_duration)
+        timeline.beats = [
+            round(b.time - start, 3) for b in ctx.beat_grid if 0.0 <= b.time - start <= length
+        ]
     preset = req.params.get("lyric_preset")
     if preset:
         for scene in timeline.scenes:

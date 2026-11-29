@@ -208,12 +208,38 @@ def ts(seconds: float) -> str:
 
 
 class Events:
-    def __init__(self) -> None:
-        self.lines: list[str] = []
+    """Collects Dialogue lines; adds a scale kick on every song beat.
 
-    def add(self, start: float, end: float, tags: str, text: str, layer: int = 1) -> None:
+    Words already scaled by their preset (hero / echo use ``\\fscy``) keep
+    their shape; the footage punch carries the beat for them.
+    """
+
+    KICK = 8  # percent
+    KICK_IN_MS, KICK_OUT_MS = 45, 170
+
+    def __init__(self, beats: list[float] | None = None) -> None:
+        self.lines: list[str] = []
+        self.beats = sorted(beats or [])
+
+    def kicks(self, start: float, end: float) -> str:
+        out = []
+        for b in self.beats:
+            if start + 0.06 < b < end - 0.05:
+                o = int(round((b - start) * 1000))
+                k = 100 + self.KICK
+                out.append(
+                    f"\\t({o},{o + self.KICK_IN_MS},\\fscx{k}\\fscy{k})"
+                    f"\\t({o + self.KICK_IN_MS},{o + self.KICK_OUT_MS},\\fscx100\\fscy100)"
+                )
+        return "".join(out)
+
+    def add(
+        self, start: float, end: float, tags: str, text: str, layer: int = 1, kick: bool = True
+    ) -> None:
         if end - start < 0.01:
             return
+        if kick and self.beats:
+            tags += self.kicks(start, end)
         self.lines.append(
             f"Dialogue: {layer},{ts(start)},{ts(end)},Default,,0,0,0,,{{{tags}}}{text}"
         )
@@ -348,9 +374,9 @@ def _hero(w: W, until: float, ctx: Ctx, ev: Events, colour: str, alt: str, y: fl
             dx = (20 if b % 2 else -20) * (1 + seeded(w.index * 7 + b, "gx"))
             clip = f"\\clip(0,{top + b * h:.0f},{cw},{top + (b + 1) * h:.0f})"
             pos = f"\\an5\\pos({cw / 2 + dx:.0f},{y:.0f})\\b1\\fs{size:.0f}\\fscy115\\bord0\\shad0"
-            ev.add(start, start + 0.1, f"{pos}{clip}\\1c{col(alt if b % 2 else colour)}", text, layer=3)
+            ev.add(start, start + 0.1, f"{pos}{clip}\\1c{col(alt if b % 2 else colour)}", text, layer=3, kick=False)
         start += 0.1
-    ev.add(start, until, f"{base}\\1c{col(colour)}\\fscx104\\t(0,140,\\fscx100)", text, layer=3)
+    ev.add(start, until, f"{base}\\1c{col(colour)}\\fscx104\\t(0,140,\\fscx100)", text, layer=3, kick=False)
     return size * 1.15
 
 
@@ -358,7 +384,7 @@ def _running_caption(ph: Phrase, upto: int, start: float, end: float, ctx: Ctx, 
     style, cw, *_ = ctx
     text = " ".join(cased(w.text, style, force_upper=True) for w in ph.words[: upto + 1])
     size = fit(ctx[3], text, cw * 0.8, cw * 0.045, cw * 0.06, bold=True)
-    ev.add(start, end, f"\\an8\\pos({cw / 2:.0f},{y:.0f})\\b1\\i{int(italic)}\\fs{size:.0f}\\bord0\\shad2\\1c{col(colour)}\\q0", text, layer=2)
+    ev.add(start, end, f"\\an8\\pos({cw / 2:.0f},{y:.0f})\\b1\\i{int(italic)}\\fs{size:.0f}\\bord0\\shad2\\1c{col(colour)}\\q0", text, layer=2, kick=False)
 
 
 def _hero_phrases(track: LyricTrack, ctx: Ctx, ev: Events, *, echo: bool) -> None:
@@ -412,7 +438,7 @@ def _hero_phrases(track: LyricTrack, ctx: Ctx, ev: Events, *, echo: bool) -> Non
                 end = ph.words[k + 1].start if k + 1 < len(ph.words) else ph.show_until
                 text = " ".join(cased(x.text, style, force_upper=True) for x in ph.words[: k + 1])
                 side = fit(m, text, ch * 0.45, cw * 0.035, cw * 0.05, bold=True)
-                ev.add(w.start, end, f"\\an5\\pos({cw * 0.06:.0f},{ch * 0.5:.0f})\\frz90\\b1\\fs{side:.0f}\\bord0\\shad0\\1c{col(violet)}", text, layer=2)
+                ev.add(w.start, end, f"\\an5\\pos({cw * 0.06:.0f},{ch * 0.5:.0f})\\frz90\\b1\\fs{side:.0f}\\bord0\\shad0\\1c{col(violet)}", text, layer=2, kick=False)
 
 
 def _echo(w: W, until: float, ctx: Ctx, ev: Events, lime: str, violet: str, y: float) -> None:
@@ -430,7 +456,7 @@ def _echo(w: W, until: float, ctx: Ctx, ev: Events, lime: str, violet: str, y: f
             f"\\an2\\pos({cw / 2:.0f},{y + 2 * step - i * step:.0f})\\b1\\fs{size:.0f}"
             f"\\fscy{scale_y}\\bord0\\shad0\\1c{col(colour)}\\alpha&H{alpha:02X}&"
         )
-        ev.add(w.start + i * 0.04, until, tags, text, layer=3 + (4 - i))
+        ev.add(w.start + i * 0.04, until, tags, text, layer=3 + (4 - i), kick=False)
 
 
 def hero_word(track: LyricTrack, ctx: Ctx, ev: Events) -> None:
@@ -499,15 +525,19 @@ RENDERERS: dict[str, Callable[[LyricTrack, Ctx, Events], None]] = {
     "grain-stamp": grain_stamp,
 }
 
-#: Presets that also add a full-frame video treatment (see filter_builder).
-FRAME_FILTERS = {"grain-stamp": "noise=alls=14:allf=t+u,eq=saturation=0:contrast=1.08"}
-
-
-def render_events(track: LyricTrack, style: LyricStyle, width: int, height: int, offset: float = 0.0) -> list[str]:
+def render_events(
+    track: LyricTrack,
+    style: LyricStyle,
+    width: int,
+    height: int,
+    offset: float = 0.0,
+    beats: list[float] | None = None,
+) -> list[str]:
+    """Presets only style the words; they never repaint the footage."""
     preset = style.preset or "accent-build"
     renderer = RENDERERS.get(preset)
     if renderer is None:
         raise ValueError(f"Unknown lyric preset '{preset}'. Known: {', '.join(PRESETS)}")
-    ev = Events()
+    ev = Events([b + offset for b in beats or []])
     renderer(track, (style, width, height, Measure(style.font_family or "Arial"), offset), ev)
     return ev.lines

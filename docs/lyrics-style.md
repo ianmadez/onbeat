@@ -48,7 +48,7 @@ Analysed 2026-11-30 from contact sheets (`docs/refs/<id>_overview.jpg` is a fram
 - Small condensed caps, white, **left-aligned** at about 40% height, one line that grows to about 85% of the width.
 - Words appear on their start time with a 40 ms fade and slight blur (`\fad(40,0)\blur2`), so each one looks stamped on.
 - **Emphasis words** (held longer than 0.35 s, or the last word of a phrase) render about 1.3x bigger and bolder inline ("dreadlock**NESS**").
-- Frame treatment: film grain and gate weave (ffmpeg `noise` plus a slight `crop` jitter) and optional scratch overlays. Mono only.
+- ~~Frame treatment: film grain, mono.~~ Dropped 2026-11-30: presets never repaint the user's footage.
 
 ### Preset 2: `hero-word` (JID "Lauder")
 - Two colours: accent cream-lime `#F2FF8C` and ink (black, or `#9B7BFF` on dark footage).
@@ -80,7 +80,10 @@ Analysed 2026-11-30 from contact sheets (`docs/refs/<id>_overview.jpg` is a fram
 Built in `backend/app/services/compiler/lyric_presets.py`. Picked by the `lyric_preset` select that every template now shows (default `accent-build`), and stored as `LyricStyle.preset`. `None` keeps the old plain renderer.
 - Preview any font: `cd backend; venv/Scripts/python scripts/preview_presets.py --font "Most Wazted"` writes contact sheets to `storage/temp/presets/`.
 - Sizes fit the phrase to a share of the 9:16 width (min and max limits), so thin and wide fonts read alike. `font_size` only nudges it (84 = neutral).
-- Not yet: downbeat reactions (the beat grid isn't on the `Timeline`), and the browser preview still shows plain text (UI pass).
+- **Beat sync (2026-11-30):** `Timeline.beats` holds the song's detected beats for the snippet (set in `/api/timeline/generate`).
+  - **Footage punch:** `filter_builder.beat_punch_filter` adds a per-frame zoom of +3.5% on each beat and +9% on cuts (a cut within 60 ms of a beat counts as a cut hit), decaying over 180 ms. It runs before the lyrics, so text stays steady.
+  - **Lyric kick:** each visible word scales to 108% and back on every beat. Hero and echo words and captions don't kick (the punch carries them).
+- Still to do: strongest-onset cut picking (cuts currently follow the template's beat slots), and the browser preview still shows plain text (UI pass).
 
 ## How the presets map to code
 - **Emphasis detection** (pure, testable): `held = word.end - word.start`, `long_word = len(text) >= 6`, `phrase_end`, `on_downbeat` (beat within 60 ms). Presets pick per-word treatments from those flags, with no randomness except seeded jitter and colour.

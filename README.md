@@ -35,15 +35,13 @@ Onbeat is free. If it saves you time, a [Ko-fi tip](https://ko-fi.com/ianmadezos
 ## For developers
 
 ```powershell
-# backend
-cd backend; python -m venv venv; .\venv\Scripts\pip install -r requirements.txt
-# frontend
-cd frontend; npm install
-# both, in two windows
-.\dev.ps1
+# one time
+cd backend; python -m venv venv; .\venv\Scripts\pip install -r requirements-dev.txt; cd ..
+# every time: starts backend + frontend and opens the app
+.\start.bat
 ```
 
-You also need `ffmpeg` on your PATH. Start with [ROADMAP.md](ROADMAP.md) and [docs/architecture.md](docs/architecture.md). Contributors working with Claude Code should read [CLAUDE.md](CLAUDE.md).
+You also need `ffmpeg` on your PATH (`winget install Gyan.FFmpeg`). `start.bat` installs the frontend packages on first run. Start with [ROADMAP.md](ROADMAP.md) and [docs/architecture.md](docs/architecture.md). Contributors working with Claude Code should read [CLAUDE.md](CLAUDE.md).
 
 ## License
 

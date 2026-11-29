@@ -721,6 +721,13 @@
       },
       "title": "Scenes",
       "type": "array"
+    },
+    "beats": {
+      "items": {
+        "type": "number"
+      },
+      "title": "Beats",
+      "type": "array"
     }
   },
   "title": "Timeline",

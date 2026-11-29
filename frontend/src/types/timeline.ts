@@ -185,6 +185,8 @@ export interface Timeline {
   background: string
   audio: AudioTrack | null
   scenes: Scene[]
+  /** Detected song beats, timeline seconds. Drives punch-ins and lyric kicks. */
+  beats?: number[]
 }
 
 // ── Validation ────────────────────────────────────────────────────────────
