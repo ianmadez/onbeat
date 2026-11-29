@@ -45,7 +45,7 @@ export function ReelsDemo() {
         <ReelsFrame className="rounded-[26px]" username="onbeat.demo" caption="made in 3 clicks with Onbeat" audio="Demo · 92 BPM">
           {/* key re-mounts so each style starts its phrase from the top */}
           {/* no words passed: plays the built-in sample line with its real 16th-note flow */}
-          <LyricPreview key={preset.id} preset={preset.id} fontFamily={font} bpm={BPM} />
+          <LyricPreview key={preset.id} preset={preset.id} fontFamily={font} bpm={BPM} centered />
         </ReelsFrame>
       </div>
 

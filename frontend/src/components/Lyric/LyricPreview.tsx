@@ -19,9 +19,14 @@ const GOLD = '#FFB43C'
 const PASTELS = ['#9FF5D0', '#FFE38A', '#B7A6FF', '#FF9FB0', '#8FD3FF', '#F2F2F2']
 
 /** Sample line (JID "Lauder" chorus) with its flow at 92 BPM, 4/4. */
-const SAMPLE = 'Okay, I told motherfuckers I was sick as a bitch'
-/** Word lengths in 16th notes: 20 sixteenths, padded to 2 bars. */
-const SAMPLE_RHYTHM = [3, 1, 2, 4, 1, 1, 2, 1, 1, 4]
+/**
+ * Demo lyrics: one entry per line, shown one line at a time.
+ * `rhythm` = each word's length in 16th notes; leave it out and every word
+ * gets an 8th note (2). Add as many lines as you like.
+ */
+const SAMPLE_LINES: { text: string; rhythm?: number[] }[] = [
+  { text: 'Okay, I told motherfuckers I was sick as a bitch', rhythm: [3, 1, 2, 4, 1, 1, 2, 1, 1, 4] },
+]
 const SAMPLE_BPM = 92
 
 /** Deterministic 0..1 per index, so jitter doesn't shuffle on re-render. */
@@ -53,6 +58,8 @@ interface LyricPreviewProps {
   rhythm?: number[]
   /** Thumbnails can run slower and skip the beat pulse. */
   compact?: boolean
+  /** Centre every style vertically (demo / showcase use). */
+  centered?: boolean
   className?: string
 }
 
@@ -113,16 +120,18 @@ function Word({ text, live, half, upper, popKey }: { text: string; live: boolean
   )
 }
 
-export function LyricPreview({ preset, fontFamily, words, bpm, rhythm, compact, className = '' }: LyricPreviewProps) {
+export function LyricPreview({ preset, fontFamily, words, bpm, rhythm, compact, centered, className = '' }: LyricPreviewProps) {
+  // `translate` is separate from `transform`, so it composes with a preset's tilt
+  const mid: CSSProperties = centered ? { top: '50%', translate: '0 -50%' } : {}
   const usingSample = !(words && words.length >= 3)
   // The sample line always plays with its own flow; real lyrics use the song's BPM.
-  const flow = rhythm ?? (usingSample ? SAMPLE_RHYTHM : null)
+  const flow = rhythm ?? (usingSample ? SAMPLE_LINES.flatMap((l) => l.rhythm ?? l.text.split(' ').map(() => 2)) : null)
   const tempo = bpm && bpm > 40 ? bpm : usingSample ? SAMPLE_BPM : null
   const timed = !!flow && !!tempo
 
   const phrases = useMemo(() => {
-    const source = usingSample ? SAMPLE.split(' ') : words!.slice(0, 36)
-    return phrasesOf(source, preset === 'confetti-type' ? 10 : 6)
+    if (usingSample) return SAMPLE_LINES.map((l) => l.text.split(' ')) // one line = one phrase
+    return phrasesOf(words!.slice(0, 36), preset === 'confetti-type' ? 10 : 6)
   }, [words, usingSample, preset])
 
   const frames = useMemo(() => schedule(phrases, timed ? flow : null), [phrases, timed, flow])
@@ -166,7 +175,7 @@ export function LyricPreview({ preset, fontFamily, words, bpm, rhythm, compact, 
         }}
       >
         {preset === 'accent-build' && (
-          <div className="absolute inset-x-[8%] top-[13%] flex flex-wrap justify-center gap-x-[0.28em] leading-[1.25]" style={{ fontSize: '8.4cqw', fontWeight: 600 }}>
+          <div className="absolute inset-x-[8%] top-[13%] flex flex-wrap justify-center gap-x-[0.28em] leading-[1.25]" style={{ fontSize: '8.4cqw', fontWeight: 600, ...mid }}>
             {shown.map((w, i) => (
               <span
                 key={`${pi}-${i}`}
@@ -185,6 +194,8 @@ export function LyricPreview({ preset, fontFamily, words, bpm, rhythm, compact, 
             <div
               className="absolute left-[9%] right-[8%] top-[30%] flex flex-wrap gap-x-[0.25em] uppercase leading-[1.02]"
               style={{
+                ...mid,
+                justifyContent: centered ? 'center' : undefined,
                 fontSize: '11cqw',
                 fontWeight: 800,
                 transform: preset === 'hero-word' ? `rotate(${-(3 + seeded(pi) * 5)}deg) skewX(-4deg)` : undefined,
@@ -205,7 +216,7 @@ export function LyricPreview({ preset, fontFamily, words, bpm, rhythm, compact, 
         )}
 
         {preset === 'confetti-type' && (
-          <div className="absolute inset-x-[7%] top-[22%] flex flex-wrap justify-center gap-x-[0.32em] leading-[1.3]" style={{ fontSize: '7.6cqw', fontWeight: 800 }}>
+          <div className="absolute inset-x-[7%] top-[22%] flex flex-wrap justify-center gap-x-[0.32em] leading-[1.3]" style={{ fontSize: '7.6cqw', fontWeight: 800, ...mid }}>
             {shown.map((w, i) => (
               <span
                 key={`${pi}-${i}`}
@@ -227,7 +238,7 @@ export function LyricPreview({ preset, fontFamily, words, bpm, rhythm, compact, 
         )}
 
         {preset === 'grain-stamp' && (
-          <div className="absolute left-[8%] right-[10%] top-[42%] flex flex-wrap items-baseline gap-x-[0.3em] uppercase text-white" style={{ fontSize: '6.2cqw' }}>
+          <div className="absolute left-[8%] right-[10%] top-[42%] flex flex-wrap items-baseline gap-x-[0.3em] uppercase text-white" style={{ fontSize: '6.2cqw', ...mid, justifyContent: centered ? 'center' : undefined }}>
             {shown.map((w, i) => (
               <span
                 key={`${pi}-${i}`}
