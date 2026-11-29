@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAudioAnalysis } from '../../hooks/useAudioAnalysis'
 import { useRenderJob } from '../../hooks/useRenderJob'
 import { useTimeline } from '../../hooks/useTimeline'
-import { fetchYouTube, listFootage, listTemplates, uploadFootage } from '../../services/api'
+import { errorText, fetchYouTube, listFootage, listTemplates, uploadFootage } from '../../services/api'
 import type { AssetRef, LyricPreset, TemplateInfo, WordOut } from '../../types/timeline'
 import { AudioTrimmer, type Snippet } from '../AudioTrimmer/AudioTrimmer'
 import { FootageInput } from '../FootageInput/FootageInput'
@@ -42,7 +42,8 @@ export function OnbeatWizard() {
     const [step, setStep] = useState(1)
     const [templates, setTemplates] = useState<TemplateInfo[]>([])
     const [footage, setFootage] = useState<AssetRef[]>([])
-    const [footageLoading, setFootageLoading] = useState(false)
+    const [footageLoading, setFootageLoading] = useState(true)
+    const [templatesError, setTemplatesError] = useState<string | null>(null)
     const [selected, setSelected] = useState<string[]>([])
     const [snippet, setSnippet] = useState<Snippet>({ start: 0, duration: 15 })
     const [templateName, setTemplateName] = useState('')
@@ -61,14 +62,19 @@ export function OnbeatWizard() {
     }, [])
 
     useEffect(() => {
-        void listTemplates().then((loaded) => {
-            setTemplates(loaded)
-            if (loaded.length > 0) {
-                setTemplateName(loaded[0]!.name)
-                setTemplateParams(defaultsFor(loaded[0]!))
-            }
-        })
-        void listFootage().then(setFootage)
+        listTemplates()
+            .then((loaded) => {
+                setTemplates(loaded)
+                if (loaded.length > 0) {
+                    setTemplateName(loaded[0]!.name)
+                    setTemplateParams(defaultsFor(loaded[0]!))
+                }
+            })
+            .catch((err: unknown) => setTemplatesError(`Couldn’t load styles: ${errorText(err)}. Is Onbeat still running?`))
+        listFootage()
+            .then(setFootage)
+            .catch(() => setFootage([]))
+            .finally(() => setFootageLoading(false))
     }, [])
 
     useEffect(() => {
@@ -283,7 +289,7 @@ export function OnbeatWizard() {
                                     prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
                                 )
                             }
-                            onUpload={(file) => void handleUploadFootage(file)}
+                            onUpload={handleUploadFootage}
                             onFetchYouTube={handleFetchYouTube}
                         />
                 </StepShell>
@@ -297,11 +303,16 @@ export function OnbeatWizard() {
                     badge={presetName ? `${presetName} · ${previewFont}` : undefined}
                     footer={footer}
                 >
+                    {templatesError && (
+                        <p role="alert" className="mb-6 rounded-xl bg-red-500/10 px-4 py-3 text-sm text-red-300 ring-1 ring-red-400/30">
+                            {templatesError}
+                        </p>
+                    )}
                     <PresetPicker
                         words={previewWords}
                         bpm={analysis?.bpm}
                         templates={templates}
-                        loading={templates.length === 0}
+                        loading={templates.length === 0 && !templatesError}
                         value={templateName}
                         onSelect={setTemplateName}
                         params={templateParams}
@@ -340,6 +351,7 @@ export function OnbeatWizard() {
                         timeline={timeline.timeline}
                         validation={timeline.validation}
                         generating={timeline.busy}
+                        submitting={timeline.submitting}
                         error={timeline.error}
                         onGenerate={() =>
                             void timeline.generate({ template: templateName, params: buildParams() }, beatsAbs)

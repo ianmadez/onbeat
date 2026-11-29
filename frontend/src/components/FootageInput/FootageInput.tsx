@@ -1,12 +1,15 @@
 import { useRef, useState } from 'react'
+import { errorText } from '../../services/api'
 import type { AssetRef } from '../../types/timeline'
+import { Spinner } from '../Wizard/fields'
+import { NavButton } from '../Wizard/StepShell'
 
 export interface FootageInputProps {
   footage: AssetRef[]
   loading: boolean
   selected: string[]
   onToggle: (id: string) => void
-  onUpload: (file: File) => void
+  onUpload: (file: File) => Promise<void> | void
   onFetchYouTube?: (url: string) => Promise<void> | void
 }
 
@@ -15,7 +18,21 @@ export function FootageInput(props: FootageInputProps) {
   const [ytUrl, setYtUrl] = useState('')
   const [activeTab, setActiveTab] = useState<'youtube' | 'upload'>('youtube')
   const [isFetching, setIsFetching] = useState(false)
+  const [isUploading, setIsUploading] = useState(false)
+  const [uploadError, setUploadError] = useState<string | null>(null)
   const [fetchError, setFetchError] = useState<string | null>(null)
+
+  const handleUpload = async (file: File) => {
+    setIsUploading(true)
+    setUploadError(null)
+    try {
+      await props.onUpload(file)
+    } catch (err: unknown) {
+      setUploadError(errorText(err))
+    } finally {
+      setIsUploading(false)
+    }
+  }
 
   const handleFetch = async () => {
     if (!ytUrl.trim() || !props.onFetchYouTube || isFetching) return
@@ -25,7 +42,7 @@ export function FootageInput(props: FootageInputProps) {
       await props.onFetchYouTube(ytUrl.trim())
       setYtUrl('')
     } catch (err: unknown) {
-      setFetchError(err instanceof Error ? err.message : 'Failed to download YouTube video')
+      setFetchError(errorText(err))
     } finally {
       setIsFetching(false)
     }
@@ -68,18 +85,19 @@ export function FootageInput(props: FootageInputProps) {
             className="hidden"
             onChange={(event) => {
               const file = event.target.files?.[0]
-              if (file) props.onUpload(file)
+              if (file) void handleUpload(file)
               event.target.value = ''
             }}
           />
-          <button
-            type="button"
-            onClick={() => inputRef.current?.click()}
-            className="rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 px-5 py-3 text-sm font-semibold text-white transition-all hover:scale-[1.02] active:scale-[0.98]"
-          >
-            Upload clip
-          </button>
-          {props.loading && <span className="text-xs text-zinc-500 animate-pulse">Loading…</span>}
+          <NavButton onClick={() => inputRef.current?.click()} loading={isUploading} className="py-3">
+            {isUploading ? 'Uploading…' : 'Upload a clip'}
+          </NavButton>
+          {props.loading && !isUploading && (
+            <span className="inline-flex items-center gap-2 text-sm text-zinc-400">
+              <Spinner /> Loading your clips…
+            </span>
+          )}
+          {uploadError && <p role="alert" className="text-sm text-red-300">{uploadError}</p>}
         </div>
       ) : (
         <div className="space-y-3">
@@ -95,16 +113,16 @@ export function FootageInput(props: FootageInputProps) {
               }}
               className="flex-1 rounded-xl border border-white/10 bg-black/50 px-4 py-3 text-xs text-white outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 disabled:opacity-50"
             />
-            <button
-              type="button"
-              disabled={!ytUrl.trim() || isFetching}
-              onClick={() => void handleFetch()}
-              className="cursor-pointer rounded-xl border border-cyan-500/40 bg-cyan-500/10 px-6 py-3 text-xs font-semibold text-cyan-300 hover:bg-cyan-500/20 disabled:opacity-40"
-            >
-              {isFetching ? 'Downloading…' : 'Fetch Clip'}
-            </button>
+            <NavButton onClick={() => void handleFetch()} disabled={!ytUrl.trim()} loading={isFetching} className="py-3">
+              {isFetching ? 'Downloading…' : 'Get clip'}
+            </NavButton>
           </div>
 
+          {isFetching && (
+            <p className="text-sm text-zinc-400" aria-live="polite">
+              Downloading from YouTube. Long videos can take a minute or two.
+            </p>
+          )}
           {fetchError && (
             <div className="rounded-xl border border-red-500/30 bg-red-950/40 p-3 font-mono text-xs text-red-300">
               {fetchError}

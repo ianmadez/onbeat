@@ -10,9 +10,9 @@ const DOWNLOAD_READY = false
 const DOWNLOAD = `${REPO}/releases/latest/download/Onbeat.zip`
 
 const STEPS = [
-  { n: '01', title: 'Download and unzip', body: 'One zip, no installer wizard. Put the folder anywhere, like your Desktop.' },
-  { n: '02', title: 'Double-click Start Onbeat', body: 'The first run fetches what it needs (about 3 GB, once). After that it opens straight to the app.' },
-  { n: '03', title: 'Drop your song, paste a link', body: 'Onbeat finds the beat, writes out your lyrics and cuts your footage to it. Pick a style and export.' },
+  { n: '01', title: 'Skip the subscription.', body: 'Download a zip. No account, no free trial, no “Pro” tier waiting to ambush you at export.' },
+  { n: '02', title: 'Double-click. Walk away.', body: 'It sets itself up while you write the next verse. After that it opens in seconds, on your own machine.' },
+  { n: '03', title: 'Feed it your song.', body: 'Your track, any clip, and it cuts on your beat. No watermark, no upload, nobody taking a cut of your views.' },
 ]
 
 const FEATURES = [
@@ -75,7 +75,7 @@ export function Landing() {
             <h1 className="mt-4 text-5xl leading-[1.02] text-white sm:text-6xl lg:text-7xl">
               Your lyrics,
               <br />
-              <span className="text-acid">on the beat.</span>
+              <span className="bg-gradient-to-r from-blue to-blue-2 bg-clip-text text-transparent">on the beat.</span>
             </h1>
             <p className="mt-6 max-w-lg text-lg leading-relaxed text-zinc-300">
               Drop in your song and any footage. Onbeat finds the beat, writes out your lyrics and cuts a 9:16 lyric video that hits on every bar. Ready for Reels, TikTok and Shorts.
@@ -95,7 +95,7 @@ export function Landing() {
 
         {/* How it works */}
         <section id="how" aria-labelledby="how-h" className="border-t border-white/10 py-20">
-          <h2 id="how-h" className="text-3xl text-white sm:text-4xl">Three steps. No editing skills.</h2>
+          <h2 id="how-h" className="text-3xl text-white sm:text-4xl">Labels pay editors. You get three clicks.</h2>
           <ol className="mt-10 grid gap-8 md:grid-cols-3">
             {STEPS.map((s) => (
               <li key={s.n} className="relative">

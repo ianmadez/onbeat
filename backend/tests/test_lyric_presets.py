@@ -177,3 +177,40 @@ def test_hero_words_do_not_kick():
     assert echo_copies
     for e in echo_copies:
         assert r"\fscx108" not in e
+
+
+# ── two-part pop for long compound words ───────────────────────────────────
+
+from app.services.compiler.lyric_presets import split_compound, syllables  # noqa: E402
+
+
+@pytest.mark.parametrize(
+    "word,parts",
+    [
+        ("motherfuckers", ("mother", "fuckers")),
+        ("Motherfucker,", ("Mother", "fucker,")),
+        ("everybody", ("every", "body")),
+        ("understand", None),  # 3 syllables
+        ("bandwidth", None),
+        ("I", None),
+    ],
+)
+def test_split_compound(word, parts):
+    assert split_compound(word) == parts
+
+
+def test_syllables_rough():
+    assert syllables("motherfuckers") == 4 and syllables("place") == 1
+
+
+def test_split_word_pops_in_two_parts_and_stays_joined():
+    rows = [[("Okay,", 0.0, 0.5), ("I", 0.5, 0.6), ("told", 0.6, 0.9), ("motherfuckers", 0.9, 1.6), ("I", 1.6, 1.7)]]
+    events = render_events(track(rows), LyricStyle(preset="accent-build"), W, H)
+    mother = [e for e in events if e.endswith("}mother")]
+    fuckers = [e for e in events if e.endswith("}fuckers")]
+    assert mother and fuckers
+    (ms, _), (fs, _) = spans(mother[:1])[0], spans(fuckers[:1])[0]
+    assert ms == pytest.approx(0.9, abs=0.01) and 1.1 < fs < 1.4  # second half lands later
+    # placed flush: fuckers starts where mother ends (no space), same row
+    (mx, my), (fx, fy) = (tuple(map(int, POS.search(e).groups())) for e in (mother[0], fuckers[0]))
+    assert my == pytest.approx(fy, abs=4) and fx > mx

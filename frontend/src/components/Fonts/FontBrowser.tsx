@@ -31,6 +31,7 @@ export function FontBrowser({ label, value, onChange }: FontBrowserProps) {
   const [results, setResults] = useState<CatalogFont[]>([])
   const [searching, setSearching] = useState(false)
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [uploading, setUploading] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
 
@@ -68,6 +69,7 @@ export function FontBrowser({ label, value, onChange }: FontBrowserProps) {
   const onFile = async (file: File | undefined) => {
     if (!file) return
     setMessage(null)
+    setUploading(true)
     try {
       const added = await upload(file)
       onChange(added.family)
@@ -75,6 +77,7 @@ export function FontBrowser({ label, value, onChange }: FontBrowserProps) {
     } catch (err) {
       setMessage(`Upload failed: ${errorText(err)}`)
     } finally {
+      setUploading(false)
       if (fileRef.current) fileRef.current.value = ''
     }
   }
@@ -109,10 +112,18 @@ export function FontBrowser({ label, value, onChange }: FontBrowserProps) {
         })}
         <button
           type="button"
+          disabled={uploading}
+          aria-busy={uploading || undefined}
           onClick={() => fileRef.current?.click()}
           className="rounded-lg px-3 py-2 text-sm text-zinc-300 border border-dashed border-white/25 hover:text-white hover:border-white/50"
         >
-          + Upload .ttf / .otf
+          {uploading ? (
+            <span className="inline-flex items-center gap-2">
+              <Spinner /> Uploading…
+            </span>
+          ) : (
+            '+ Upload .ttf / .otf'
+          )}
         </button>
         <input
           ref={fileRef}
@@ -155,6 +166,11 @@ export function FontBrowser({ label, value, onChange }: FontBrowserProps) {
           </div>
         </div>
         <ul className="max-h-64 divide-y divide-white/5 overflow-y-auto" aria-busy={searching}>
+          {searching && results.length === 0 && (
+            <li className="flex items-center gap-2 p-4 text-sm text-zinc-400">
+              <Spinner /> Searching fonts…
+            </li>
+          )}
           {results.length === 0 && !searching && (
             <li className="p-4 text-sm text-zinc-500">
               {query ? `No fonts match “${query}”.` : 'Font list unavailable offline. Your fonts above still work.'}

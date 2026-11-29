@@ -62,6 +62,18 @@
   12% { transform: scale(1.35); }
 }
 
+/* One bar of 4/4: big hit on 1, smaller on 2-4 (high-energy lyric punch). */
+@keyframes bar-punch {
+  0% { transform: scale(1.07); }
+  7% { transform: scale(1); }
+  25% { transform: scale(1.03); }
+  31% { transform: scale(1); }
+  50% { transform: scale(1.045); }
+  56% { transform: scale(1); }
+  75% { transform: scale(1.03); }
+  81%, 100% { transform: scale(1); }
+}
+
 @keyframes busy-sweep {
   from { transform: translateX(-100%); }
   to { transform: translateX(100%); }

@@ -1,7 +1,8 @@
 import { renderDownloadUrl } from '../../services/api'
 import type { RenderJob, Timeline, ValidationResult } from '../../types/timeline'
 import { VideoPlayer } from '../VideoPlayer/VideoPlayer'
-import { Badge, Spinner } from '../Wizard/fields'
+import { Badge } from '../Wizard/fields'
+import { NavButton } from '../Wizard/StepShell'
 
 export interface RenderExportProps {
   timeline: Timeline | null
@@ -10,6 +11,8 @@ export interface RenderExportProps {
   error: string | null
   onGenerate: () => void
   onRender: () => void
+  /** Render request sent, job not created yet. */
+  submitting?: boolean
   job: RenderJob | null
 }
 
@@ -28,26 +31,25 @@ export function RenderExport(props: RenderExportProps) {
     <div className="space-y-6">
       {/* Actions */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <button
-          type="button"
+        <NavButton
+          variant={props.timeline ? 'secondary' : 'primary'}
           onClick={props.onGenerate}
-          disabled={props.generating || running}
-          className="rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 px-6 py-3 text-sm font-semibold text-white transition-all hover:scale-[1.02] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
+          loading={props.generating}
+          disabled={running || props.submitting}
+          className="py-3"
         >
-          {props.generating ? <Spinner /> : null}
-          <span className="ml-2">{props.generating ? 'Generating…' : 'Generate timeline'}</span>
-        </button>
+          {props.generating ? 'Building the edit…' : props.timeline ? 'Rebuild the edit' : 'Build the edit'}
+        </NavButton>
 
         {props.timeline && (
-          <button
-            type="button"
+          <NavButton
             onClick={props.onRender}
-            disabled={running || errors.length > 0}
-            className="rounded-xl bg-gradient-to-r from-fuchsia-600 to-pink-600 px-6 py-3 text-sm font-semibold text-white transition-all hover:scale-[1.02] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
+            loading={props.submitting || running}
+            disabled={errors.length > 0 || props.generating}
+            className="py-3"
           >
-            {running ? <Spinner /> : null}
-            <span className="ml-2">{running ? 'Rendering…' : 'Render MP4'}</span>
-          </button>
+            {props.submitting ? 'Starting…' : running ? `Rendering… ${Math.round((props.job?.progress ?? 0) * 100)}%` : done ? 'Render again' : 'Make the MP4'}
+          </NavButton>
         )}
       </div>
 

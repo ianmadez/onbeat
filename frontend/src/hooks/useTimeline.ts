@@ -5,6 +5,7 @@
 import { useCallback, useState } from 'react'
 
 import {
+  errorText,
   generateTimeline,
   renderTimeline,
   validateTimeline,
@@ -20,6 +21,7 @@ export function useTimeline() {
   const [timeline, setTimeline] = useState<Timeline | null>(null)
   const [validation, setValidation] = useState<ValidationResult | null>(null)
   const [busy, setBusy] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const generate = useCallback(async (inputs: TimelineInputs, beats?: number[]) => {
@@ -31,7 +33,7 @@ export function useTimeline() {
       setValidation(await validateTimeline(tl, beats))
       return tl
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Generation failed')
+      setError(errorText(err))
       return null
     } finally {
       setBusy(false)
@@ -46,13 +48,16 @@ export function useTimeline() {
 
   const render = useCallback(async (tl: Timeline): Promise<RenderJob | null> => {
     setError(null)
+    setSubmitting(true)
     try {
       return await renderTimeline(tl)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Render failed')
+      setError(errorText(err))
       return null
+    } finally {
+      setSubmitting(false)
     }
   }, [])
 
-  return { timeline, validation, busy, error, generate, revalidate, render }
+  return { timeline, validation, busy, submitting, error, generate, revalidate, render }
 }

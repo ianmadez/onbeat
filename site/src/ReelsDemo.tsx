@@ -13,16 +13,15 @@ const FONT_FOR: Record<string, string> = {
   'grain-stamp': 'Oswald',
 }
 
-const BPM = 145
+const BPM = 92 // JID "Lauder" chorus, 4/4
 const CYCLE_MS = 6500
-const DEMO_WORDS = 'Okay, I told motherfuckers I was sick as a bitch'.split(' ')
 
 const reducedMotion = () =>
   typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /**
  * Landing-page demo: a Reels-style phone cycling through every lyric style at
- * 145 BPM. Picking a style pauses the cycle for a while so it can be studied.
+ * 92 BPM. Picking a style pauses the cycle for a while so it can be studied.
  */
 export function ReelsDemo() {
   const [index, setIndex] = useState(0)
@@ -43,9 +42,10 @@ export function ReelsDemo() {
   return (
     <figure className="mx-auto w-full max-w-[340px]">
       <div className="rounded-[34px] bg-black p-2.5 shadow-[0_40px_80px_-30px_rgba(0,0,0,0.95)] ring-1 ring-white/15">
-        <ReelsFrame className="rounded-[26px]" username="onbeat.demo" caption="made in 3 clicks with Onbeat" audio="Demo beat · 145 BPM">
+        <ReelsFrame className="rounded-[26px]" username="onbeat.demo" caption="made in 3 clicks with Onbeat" audio="Demo · 92 BPM">
           {/* key re-mounts so each style starts its phrase from the top */}
-          <LyricPreview key={preset.id} preset={preset.id} fontFamily={font} words={DEMO_WORDS} bpm={BPM} />
+          {/* no words passed: plays the built-in sample line with its real 16th-note flow */}
+          <LyricPreview key={preset.id} preset={preset.id} fontFamily={font} bpm={BPM} />
         </ReelsFrame>
       </div>
 

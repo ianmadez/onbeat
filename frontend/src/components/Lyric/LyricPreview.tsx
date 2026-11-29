@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 
 import type { LyricPreset } from '../../types/timeline'
+import { firstHalfShare, splitCompound } from './syllables'
 
 /**
  * Live 9:16 approximation of a lyric preset.
@@ -17,7 +18,11 @@ const VIOLET = '#9B7BFF'
 const GOLD = '#FFB43C'
 const PASTELS = ['#9FF5D0', '#FFE38A', '#B7A6FF', '#FF9FB0', '#8FD3FF', '#F2F2F2']
 
+/** Sample line (JID "Lauder" chorus) with its flow at 92 BPM, 4/4. */
 const SAMPLE = 'Okay, I told motherfuckers I was sick as a bitch'
+/** Word lengths in 16th notes: 20 sixteenths, padded to 2 bars. */
+const SAMPLE_RHYTHM = [3, 1, 2, 4, 1, 1, 2, 1, 1, 4]
+const SAMPLE_BPM = 92
 
 /** Deterministic 0..1 per index, so jitter doesn't shuffle on re-render. */
 const seeded = (i: number) => {
@@ -44,36 +49,97 @@ interface LyricPreviewProps {
   /** Real lyrics when available; falls back to a sample line. */
   words?: string[]
   bpm?: number | null
+  /** Per-word lengths in 16th notes; with `bpm` the words land on the flow. */
+  rhythm?: number[]
   /** Thumbnails can run slower and skip the beat pulse. */
   compact?: boolean
   className?: string
 }
 
-export function LyricPreview({ preset, fontFamily, words, bpm, compact, className = '' }: LyricPreviewProps) {
+/**
+ * Frame schedule: for every tick, which phrase and word is on screen.
+ * Timed (rhythm + bpm): one tick = one 16th note, words take their rhythm
+ * length, phrases flow straight into each other and the loop pads to a whole
+ * bar. Untimed: one tick per word, two-tick hold after each phrase.
+ */
+type Frame = [phrase: number, word: number, half: 0 | 1]
+
+function schedule(phrases: string[][], rhythm: number[] | null): Frame[] {
+  const frames: Frame[] = []
+  let g = 0
+  phrases.forEach((phrase, pi) => {
+    phrase.forEach((word, k) => {
+      const len = rhythm ? Math.max(1, rhythm[g % rhythm.length]!) : 1
+      const parts = splitCompound(word)
+      if (parts) {
+        // "mother" then "fuckers": first half takes its syllable share of the word
+        const first = rhythm ? Math.max(1, Math.min(len - 1, Math.round(len * firstHalfShare(parts)))) : 1
+        const second = rhythm ? Math.max(1, len - first) : 1
+        for (let i = 0; i < first; i++) frames.push([pi, k, 0])
+        for (let i = 0; i < second; i++) frames.push([pi, k, 1])
+      } else {
+        for (let i = 0; i < len; i++) frames.push([pi, k, 1])
+      }
+      g++
+    })
+    if (!rhythm) frames.push([pi, phrase.length - 1, 1], [pi, phrase.length - 1, 1])
+  })
+  if (rhythm && frames.length) {
+    const last = frames[frames.length - 1]!
+    const target = Math.max(frames.length + 4, Math.ceil(frames.length / 16) * 16)
+    while (frames.length < target) frames.push(last) // hold the full line to the bar line
+  }
+  return frames.length ? frames : [[0, 0, 1]]
+}
+
+/**
+ * A word as it appears right now. For a split word on its first half, the
+ * second half is laid out but invisible (no reflow), then pops in.
+ */
+function Word({ text, live, half, upper, popKey }: { text: string; live: boolean; half: 0 | 1; upper?: boolean; popKey: string }) {
+  const shown = upper ? text.toUpperCase() : text
+  const parts = live ? splitCompound(shown) : null
+  if (!parts) return <>{shown}</>
+  return (
+    <>
+      {parts[0]}
+      <span
+        key={`${popKey}-${half}`}
+        style={half === 0 ? { opacity: 0 } : { display: 'inline-block', animation: 'word-pop 120ms ease-out' }}
+      >
+        {parts[1]}
+      </span>
+    </>
+  )
+}
+
+export function LyricPreview({ preset, fontFamily, words, bpm, rhythm, compact, className = '' }: LyricPreviewProps) {
+  const usingSample = !(words && words.length >= 3)
+  // The sample line always plays with its own flow; real lyrics use the song's BPM.
+  const flow = rhythm ?? (usingSample ? SAMPLE_RHYTHM : null)
+  const tempo = bpm && bpm > 40 ? bpm : usingSample ? SAMPLE_BPM : null
+  const timed = !!flow && !!tempo
+
   const phrases = useMemo(() => {
-    const source = words && words.length >= 3 ? words.slice(0, 36) : SAMPLE.split(' ')
+    const source = usingSample ? SAMPLE.split(' ') : words!.slice(0, 36)
     return phrasesOf(source, preset === 'confetti-type' ? 10 : 6)
-  }, [words, preset])
+  }, [words, usingSample, preset])
+
+  const frames = useMemo(() => schedule(phrases, timed ? flow : null), [phrases, timed, flow])
 
   const [tick, setTick] = useState(0)
-  const stepMs = compact ? 520 : 430
+  const tickMs = timed ? 60000 / tempo! / 4 : compact ? 520 : 430
   useEffect(() => {
-    const id = window.setInterval(() => setTick((t) => t + 1), stepMs)
+    const id = window.setInterval(() => setTick((t) => t + 1), tickMs)
     return () => window.clearInterval(id)
-  }, [stepMs])
+  }, [tickMs])
 
-  // Each phrase shows its words one by one, then holds for two ticks.
-  const lengths = phrases.map((p) => p.length + 2)
-  const cycle = lengths.reduce((a, b) => a + b, 0) || 1
-  let t = tick % cycle
-  let pi = 0
-  while (pi < lengths.length - 1 && t >= lengths[pi]!) t -= lengths[pi++]!
+  const [pi, k, half] = frames[tick % frames.length]!
   const phrase = phrases[pi] ?? []
-  const k = Math.min(t, phrase.length - 1)
   const shown = phrase.slice(0, k + 1)
   const current = phrase[k] ?? ''
 
-  const beatSeconds = bpm && bpm > 40 ? 60 / bpm : 0.5
+  const beatSeconds = tempo ? 60 / tempo : 0.5
   const family = `"${fontFamily}", 'Outfit', sans-serif`
 
   return (
@@ -91,7 +157,14 @@ export function LyricPreview({ preset, fontFamily, words, bpm, compact, classNam
           animation: compact ? undefined : `beat ${beatSeconds}s ease-out infinite`,
         }}
       />
-      <div className="absolute inset-0" style={{ fontFamily: family }}>
+      <div
+        className="absolute inset-0"
+        style={{
+          fontFamily: family,
+          // timed previews punch on the bar: hard on 1, lighter on 2-4
+          animation: timed && !compact ? `bar-punch ${beatSeconds * 4}s linear infinite` : undefined,
+        }}
+      >
         {preset === 'accent-build' && (
           <div className="absolute inset-x-[8%] top-[13%] flex flex-wrap justify-center gap-x-[0.28em] leading-[1.25]" style={{ fontSize: '8.4cqw', fontWeight: 600 }}>
             {shown.map((w, i) => (
@@ -99,7 +172,7 @@ export function LyricPreview({ preset, fontFamily, words, bpm, compact, classNam
                 key={`${pi}-${i}`}
                 style={{ color: i === k ? GOLD : '#fff', ...outline('0.55cqw'), animation: i === k ? 'word-pop 140ms ease-out' : undefined, display: 'inline-block', transform: `translateY(${(seeded(i) - 0.5) * 0.6}cqw)` }}
               >
-                {w}
+                <Word text={w} live={i === k} half={half} popKey={`${pi}-${i}`} />
               </span>
             ))}
           </div>
@@ -107,7 +180,7 @@ export function LyricPreview({ preset, fontFamily, words, bpm, compact, classNam
 
         {(preset === 'hero-word' || preset === 'echo-stack') &&
           (isHeld(current) ? (
-            <HeroOrEcho preset={preset} word={current} phraseSoFar={shown.join(' ')} pi={pi} k={k} />
+            <HeroOrEcho preset={preset} word={current} half={half} phraseSoFar={shown.join(' ')} pi={pi} k={k} />
           ) : (
             <div
               className="absolute left-[9%] right-[8%] top-[30%] flex flex-wrap gap-x-[0.25em] uppercase leading-[1.02]"
@@ -120,7 +193,7 @@ export function LyricPreview({ preset, fontFamily, words, bpm, compact, classNam
             >
               {shown.map((w, i) => (
                 <span key={`${pi}-${i}`} style={{ color: i === k && preset === 'hero-word' ? VIOLET : LIME, animation: i === k ? 'word-stamp 120ms ease-out' : undefined }}>
-                  {w}
+                  <Word text={w} live={i === k} half={half} popKey={`${pi}-${i}`} />
                 </span>
               ))}
             </div>
@@ -147,7 +220,7 @@ export function LyricPreview({ preset, fontFamily, words, bpm, compact, classNam
                   animation: i === k ? 'word-stamp 100ms ease-out' : undefined,
                 }}
               >
-                {w}
+                <Word text={w} live={i === k} half={half} popKey={`${pi}-${i}`} />
               </span>
             ))}
           </div>
@@ -165,7 +238,7 @@ export function LyricPreview({ preset, fontFamily, words, bpm, compact, classNam
                   textShadow: '0 0.3cqw 0.6cqw rgba(0,0,0,.5)',
                 }}
               >
-                {w}
+                <Word text={w} live={i === k} half={half} popKey={`${pi}-${i}`} />
               </span>
             ))}
           </div>
@@ -175,7 +248,7 @@ export function LyricPreview({ preset, fontFamily, words, bpm, compact, classNam
   )
 }
 
-function HeroOrEcho(props: { preset: LyricPreset; word: string; phraseSoFar: string; pi: number; k: number }) {
+function HeroOrEcho(props: { preset: LyricPreset; word: string; half: 0 | 1; phraseSoFar: string; pi: number; k: number }) {
   const { word } = props
   const text = word.toUpperCase()
   // Fit ~82% of the frame width; heavy grotesks run ~0.62em per glyph.
@@ -193,7 +266,7 @@ function HeroOrEcho(props: { preset: LyricPreset; word: string; phraseSoFar: str
               animation: `word-stamp 140ms ease-out ${i * 40}ms both`,
             }}
           >
-            {text}
+            <Word text={word} upper live half={props.half} popKey={`${props.pi}-${props.k}-${i}`} />
           </span>
         ))}
       </div>
@@ -202,7 +275,7 @@ function HeroOrEcho(props: { preset: LyricPreset; word: string; phraseSoFar: str
   return (
     <>
       <div className="absolute inset-x-0 top-[34%] text-center" style={{ fontSize: `${size}cqw`, fontWeight: 800, lineHeight: 1, color: LIME, animation: 'hero-in 180ms steps(3) both' }} key={`${props.pi}-${props.k}`}>
-        {text}
+        <Word text={word} upper live half={props.half} popKey={`${props.pi}-${props.k}`} />
       </div>
       <div className="absolute inset-x-[8%] top-[52%] text-center font-semibold uppercase" style={{ fontSize: '3.8cqw', color: VIOLET }}>
         {props.phraseSoFar}

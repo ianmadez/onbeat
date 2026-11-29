@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AudioStage } from '../../hooks/useAudioAnalysis'
 import { BeatsStrip } from '../Wizard/BeatsStrip'
 import { NumField, Spinner } from '../Wizard/fields'
+import { NavButton } from '../Wizard/StepShell'
 
 export interface Snippet {
   start: number
@@ -133,17 +134,15 @@ export function AudioTrimmer(props: AudioTrimmerProps) {
         />
 
         <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => inputRef.current?.click()}
-            disabled={busy}
-            className="group relative inline-flex cursor-pointer items-center justify-center overflow-hidden rounded-xl bg-gradient-to-r from-fuchsia-600 to-indigo-600 px-5 py-3 font-mono text-xs font-bold uppercase tracking-wider text-white shadow-lg shadow-fuchsia-950/40 transition-all hover:scale-[1.02] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <span className="flex items-center gap-2">
-              {busy ? <Spinner /> : null}
-              {busy ? 'Analyzing Audio…' : done ? 'Replace Audio File' : 'Select Audio File'}
-            </span>
-          </button>
+          <NavButton onClick={() => inputRef.current?.click()} loading={busy} variant={done ? 'secondary' : 'primary'} className="py-3">
+            {stage.stage === 'uploading'
+              ? 'Uploading…'
+              : stage.stage === 'analyzing'
+                ? 'Listening to your song…'
+                : done
+                  ? 'Use a different song'
+                  : 'Choose your song'}
+          </NavButton>
 
           {done && (
             <button
@@ -162,8 +161,8 @@ export function AudioTrimmer(props: AudioTrimmerProps) {
 
         {props.stage.stage === 'analyzing' && (
           <div className="flex items-center gap-2 rounded-xl border border-fuchsia-500/20 bg-fuchsia-500/10 px-4 py-2 text-xs font-mono text-fuchsia-300">
-            <span className="h-2 w-2 rounded-full bg-fuchsia-400 animate-ping" />
-            Separating vocal stems and tracking beat grid…
+            <Spinner />
+            Finding the beat and writing out your lyrics. About a minute on most laptops, faster the second time.
           </div>
         )}
       </div>

@@ -87,7 +87,8 @@ try {
         $flavour = if (Get-Command nvidia-smi -ErrorAction SilentlyContinue) { 'cu124' } else { 'cpu' }
     }
     $req = Join-Path $App 'requirements.release.txt'
-    $want = "$((Get-FileHash $req).Hash)|$flavour|$PythonVersion"
+    $reqNoDeps = Join-Path $App 'requirements.nodeps.txt'
+    $want = "$((Get-FileHash $req).Hash)|$((Get-FileHash $reqNoDeps).Hash)|$flavour|$PythonVersion"
     $stamp = Join-Path $Runtime 'installed.txt'
     $venv = Join-Path $Runtime 'venv'
     $py = Join-Path $venv 'Scripts\python.exe'
@@ -106,7 +107,11 @@ try {
         & $uv pip install --python $py @TorchPins --index-url $index; Check 'Installing PyTorch'
 
         Say 'Installing the rest of Onbeat...'
-        & $uv pip install --python $py -r $req; Check 'Installing Onbeat packages'
+        # The lock is a freeze of a known-good environment. Some packages
+        # (whisperx, pyannote) declare torch>=2.8 but run fine on the pinned 2.6,
+        # so install the exact set without re-resolving; every dependency is listed.
+        & $uv pip install --python $py --no-deps -r $req; Check 'Installing Onbeat packages'
+        & $uv pip install --python $py --no-deps -r $reqNoDeps; Check 'Installing the lyric reader'
 
         Set-Content -Path $stamp -Value $want
         Ok 'Setup finished. It will not run again unless Onbeat updates its packages.'

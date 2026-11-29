@@ -36,10 +36,67 @@ class W:
     start: float
     end: float
     index: int  # global word index (seeds jitter/colour)
+    joined: bool = False  # second half of a split word: no space before it
 
     @property
     def held(self) -> float:
         return max(0.0, self.end - self.start)
+
+
+# ── two-part pop for long compound words ───────────────────────────────────
+# "motherfuckers" lands as "mother" then "fuckers", the way it's rapped.
+
+COMPOUND_PREFIXES = (
+    "mother", "every", "any", "some", "under", "over", "never", "nother",
+    "after", "other", "water", "counter", "super", "inter", "hyper",
+)
+_VOWELS = re.compile(r"[aeiouy]+", re.I)
+
+
+def syllables(word: str) -> int:
+    """Rough English syllable count: vowel groups, minus a silent final 'e'."""
+    w = re.sub(r"[^a-z]", "", word.lower())
+    n = len(_VOWELS.findall(w))
+    if w.endswith("e") and not w.endswith(("le", "ee")) and n > 1:
+        n -= 1
+    return max(1, n)
+
+
+def split_compound(word: str) -> tuple[str, str] | None:
+    """Split a 4+ syllable word into two poppable halves, or ``None``.
+
+    Known compound prefixes win (mother|fuckers, every|body); otherwise split
+    after the middle syllable, between consonants.
+    """
+    letters = re.sub(r"[^A-Za-z]", "", word)
+    if len(letters) < 8 or syllables(word) < 4:
+        return None
+    low = word.lower()
+    for pre in COMPOUND_PREFIXES:
+        if low.startswith(pre) and len(re.sub(r"[^a-z]", "", low[len(pre):])) >= 3:
+            return word[: len(pre)], word[len(pre):]
+    groups = list(_VOWELS.finditer(word))
+    half = len(groups) // 2
+    # boundary between vowel group half-1 and half: split the consonant run in two
+    a, b = groups[half - 1].end(), groups[half].start()
+    cut = a + max(1, (b - a) // 2) if b - a >= 2 else a
+    if cut <= 2 or cut >= len(word) - 2:
+        return None
+    return word[:cut], word[cut:]
+
+
+def _split_words(words: list[W]) -> list[W]:
+    out: list[W] = []
+    for w in words:
+        parts = split_compound(w.text)
+        if parts is None:
+            out.append(W(w.text, w.start, w.end, len(out)))
+            continue
+        share = syllables(parts[0]) / max(1, syllables(parts[0]) + syllables(parts[1]))
+        mid = w.start + (w.end - w.start) * share
+        out.append(W(parts[0], w.start, mid, len(out)))
+        out.append(W(parts[1], mid, w.end, len(out), joined=True))
+    return out
 
 
 @dataclass
@@ -85,10 +142,18 @@ def phrases_of(
             if text:
                 words.append(W(text, w.start + offset, w.end + offset, len(words)))
 
+    # Split long compounds; remap line starts onto the new indexes.
+    starts_at = {words[i].start for i in line_starts if i < len(words)}
+    words = _split_words(words)
+    line_starts = {i for i, w in enumerate(words) if not w.joined and w.start in starts_at}
+
     groups: list[list[W]] = []
     for i, w in enumerate(words):
         if not groups:
             groups.append([w])
+            continue
+        if w.joined:  # never break a word across phrases
+            groups[-1].append(w)
             continue
         prev = groups[-1][-1]
         silence = w.start - prev.end
@@ -278,13 +343,42 @@ def cased(text: str, style: LyricStyle, force_upper: bool = False) -> str:
     return text
 
 
-def wrap(widths: list[float], space: float, max_w: float) -> list[list[int]]:
-    """Greedy wrap of word widths into rows of word indexes."""
+Gaps = float | list[float]
+
+
+def _gap(space: Gaps, i: int) -> float:
+    """Gap before word ``i``: one width for all, or per word (0 = joined half)."""
+    return space if isinstance(space, (int, float)) else space[i]
+
+
+def gaps(words: list[W], space: float) -> list[float]:
+    return [0.0 if w.joined else space for w in words]
+
+
+def root(words: list[W], i: int) -> W:
+    """The first half of a split word (itself for normal words): halves share
+    its jitter and colour so they read as one word."""
+    while i > 0 and words[i].joined:
+        i -= 1
+    return words[i]
+
+
+def joined_text(words: list[W], texts: list[str]) -> str:
+    """Texts joined with spaces, except before the second half of a split word."""
+    return "".join(("" if w.joined or i == 0 else " ") + t for i, (w, t) in enumerate(zip(words, texts)))
+
+
+def wrap(widths: list[float], space: Gaps, max_w: float) -> list[list[int]]:
+    """Greedy wrap of word widths into rows of word indexes.
+
+    A zero-gap (joined) word always stays on the row of the half before it.
+    """
     rows: list[list[int]] = [[]]
     run = 0.0
     for i, w in enumerate(widths):
-        add = w if not rows[-1] else space + w
-        if rows[-1] and run + add > max_w:
+        g = _gap(space, i)
+        add = w if not rows[-1] else g + w
+        if rows[-1] and run + add > max_w and g > 0:
             rows.append([i])
             run = w
         else:
@@ -293,29 +387,36 @@ def wrap(widths: list[float], space: float, max_w: float) -> list[list[int]]:
     return rows
 
 
-def balanced_two(widths: list[float], space: float, max_w: float) -> list[list[int]]:
+def _span(widths: list[float], space: Gaps, a: int, b: int) -> float:
+    return sum(widths[a:b]) + sum(_gap(space, i) for i in range(a + 1, b))
+
+
+def balanced_two(widths: list[float], space: Gaps, max_w: float) -> list[list[int]]:
     """At most two rows with the most even split that fits ``max_w``."""
-    total = sum(widths) + space * max(0, len(widths) - 1)
-    if total <= max_w or len(widths) < 2:
-        return [list(range(len(widths)))]
+    n = len(widths)
+    if n < 2 or _span(widths, space, 0, n) <= max_w:
+        return [list(range(n))]
     best: tuple[float, int] | None = None
-    for cut in range(1, len(widths)):
-        a = sum(widths[:cut]) + space * (cut - 1)
-        b = sum(widths[cut:]) + space * (len(widths) - cut - 1)
-        score = max(a, b)
+    for cut in range(1, n):
+        if _gap(space, cut) == 0:  # don't cut a split word in half
+            continue
+        score = max(_span(widths, space, 0, cut), _span(widths, space, cut, n))
         if best is None or score < best[0]:
             best = (score, cut)
-    assert best is not None
-    return [list(range(best[1])), list(range(best[1], len(widths)))]
+    if best is None:
+        return [list(range(n))]
+    return [list(range(best[1])), list(range(best[1], n))]
 
 
-def row_x(widths: list[float], row: list[int], space: float, canvas_w: float, align: str, left: float) -> list[float]:
-    total = sum(widths[i] for i in row) + space * (len(row) - 1)
+def row_x(widths: list[float], row: list[int], space: Gaps, canvas_w: float, align: str, left: float) -> list[float]:
+    total = sum(widths[i] for i in row) + sum(_gap(space, i) for i in row[1:])
     x = {"left": left, "right": canvas_w - left - total}.get(align, (canvas_w - total) / 2)
     xs = []
-    for i in row:
+    for j, i in enumerate(row):
+        if j:
+            x += _gap(space, i)
         xs.append(x)
-        x += widths[i] + space
+        x += widths[i]
     return xs
 
 
@@ -334,18 +435,18 @@ def accent_build(track: LyricTrack, ctx: Ctx, ev: Events) -> None:
     accent = style.highlight_color if style.highlight_color.upper() != "#00E5FF" else GOLD
     for ph in phrases_of(track, max_words=8, offset=off):
         texts = [cased(w.text, style) for w in ph.words]
-        size = fit(m, " ".join(texts), cw * 0.84 * 1.5, cw * 0.07, cw * 0.12) * user_scale(style)
+        size = fit(m, joined_text(ph.words, texts), cw * 0.84 * 1.5, cw * 0.07, cw * 0.12) * user_scale(style)
         widths = [m.width(t, size) for t in texts]
         space = m.width(" ", size) or size * 0.28
-        rows = balanced_two(widths, space, cw * 0.84)
+        rows = balanced_two(widths, gaps(ph.words, space), cw * 0.84)
         line_h = size * 1.25 * (style.leading or 1.0)
         top = ch * 0.17
         for r, row in enumerate(rows):
-            xs = row_x(widths, row, space, cw, "center", 0)
+            xs = row_x(widths, row, gaps(ph.words, space), cw, "center", 0)
             base_y = top + (r + 1) * line_h
             for i, x in zip(row, xs):
                 w = ph.words[i]
-                y = base_y + (seeded(w.index, "jy") - 0.5) * 6
+                y = base_y + (seeded(root(ph.words, i).index, "jy") - 0.5) * 6
                 nxt = ph.words[i + 1].start if i + 1 < len(ph.words) else ph.show_until
                 pos = f"\\an1\\pos({x:.0f},{y:.0f})\\fs{size:.0f}{_outline(style)}"
                 ev.add(w.start, nxt, f"{pos}\\1c{col(accent)}\\fad(60,0)\\fscx112\\fscy112\\t(0,120,\\fscx100\\fscy100)", texts[i])
@@ -359,14 +460,14 @@ def _line_block(ph: Phrase, ctx: Ctx, ev: Events, *, size: float, top: float, ti
     style, cw, ch, m, _ = ctx
     texts = [cased(w.text, style, force_upper=True) for w in ph.words]
     if size <= 0:  # auto: about two full rows of heavy caps
-        size = fit(m, " ".join(texts), cw * 0.82 * 1.8, cw * 0.09, cw * 0.17, bold=True) * user_scale(style)
+        size = fit(m, joined_text(ph.words, texts), cw * 0.82 * 1.8, cw * 0.09, cw * 0.17, bold=True) * user_scale(style)
     widths = [m.width(t, size, bold=True) for t in texts]
     space = m.width(" ", size) or size * 0.28
-    rows = wrap(widths, space, cw * 0.82)
+    rows = wrap(widths, gaps(ph.words, space), cw * 0.82)
     line_h = size * 1.05
     org = (cw / 2, top + line_h * len(rows) / 2)
     for r, row in enumerate(rows):
-        xs = row_x(widths, row, space, cw, "left", cw * 0.09)
+        xs = row_x(widths, row, gaps(ph.words, space), cw, "left", cw * 0.09)
         y = top + (r + 1) * line_h
         for i, x in zip(row, xs):
             w = ph.words[i]
@@ -407,7 +508,7 @@ def _hero(w: W, until: float, ctx: Ctx, ev: Events, colour: str, alt: str, y: fl
 
 def _running_caption(ph: Phrase, upto: int, start: float, end: float, ctx: Ctx, ev: Events, y: float, colour: str, italic: bool) -> None:
     style, cw, *_ = ctx
-    text = " ".join(cased(w.text, style, force_upper=True) for w in ph.words[: upto + 1])
+    text = joined_text(ph.words[: upto + 1], [cased(w.text, style, force_upper=True) for w in ph.words[: upto + 1]])
     size = fit(ctx[3], text, cw * 0.8, cw * 0.045, cw * 0.06, bold=True)
     ev.add(start, end, f"\\an8\\pos({cw / 2:.0f},{y:.0f})\\b1\\i{int(italic)}\\fs{size:.0f}\\bord0\\shad2\\1c{col(colour)}\\q0", text, layer=2, kick=False)
 
@@ -461,7 +562,7 @@ def _hero_phrases(track: LyricTrack, ctx: Ctx, ev: Events, *, echo: bool) -> Non
             # Side caption: the phrase so far, rotated, along the left edge.
             for k, w in enumerate(ph.words):
                 end = ph.words[k + 1].start if k + 1 < len(ph.words) else ph.show_until
-                text = " ".join(cased(x.text, style, force_upper=True) for x in ph.words[: k + 1])
+                text = joined_text(ph.words[: k + 1], [cased(x.text, style, force_upper=True) for x in ph.words[: k + 1]])
                 side = fit(m, text, ch * 0.45, cw * 0.035, cw * 0.05, bold=True)
                 ev.add(w.start, end, f"\\an5\\pos({cw * 0.06:.0f},{ch * 0.5:.0f})\\frz90\\b1\\fs{side:.0f}\\bord0\\shad0\\1c{col(violet)}", text, layer=2, kick=False)
 
@@ -497,18 +598,18 @@ def confetti_type(track: LyricTrack, ctx: Ctx, ev: Events) -> None:
     style, cw, ch, m, off = ctx
     for ph in phrases_of(track, max_words=14, gap=0.8, offset=off, respect_lines=False):
         texts = [cased(w.text, style) for w in ph.words]
-        size = fit(m, " ".join(texts), cw * 0.86 * 3.2, cw * 0.075, cw * 0.11, bold=True) * user_scale(style)
+        size = fit(m, joined_text(ph.words, texts), cw * 0.86 * 3.2, cw * 0.075, cw * 0.11, bold=True) * user_scale(style)
         space = m.width(" ", size, bold=True) or size * 0.3
         widths = [m.width(t, size, bold=True) for t in texts]
-        rows = wrap(widths, space, cw * 0.86)[:4]
+        rows = wrap(widths, gaps(ph.words, space), cw * 0.86)[:4]
         line_h = size * 1.3
         top = ch * 0.22
         for r, row in enumerate(rows):
-            xs = row_x(widths, row, space, cw, "center", 0)
+            xs = row_x(widths, row, gaps(ph.words, space), cw, "center", 0)
             for i, x in zip(row, xs):
                 w = ph.words[i]
-                y = top + (r + 1) * line_h + (seeded(w.index, "cy") - 0.5) * 8
-                colour = PASTELS[int(seeded(w.index, "pc") * len(PASTELS))]
+                y = top + (r + 1) * line_h + (seeded(root(ph.words, i).index, "cy") - 0.5) * 8
+                colour = PASTELS[int(seeded(root(ph.words, i).index, "pc") * len(PASTELS))]
                 nxt = ph.words[i + 1].start if i + 1 < len(ph.words) else ph.show_until
                 tags = f"\\an1\\pos({x:.0f},{y:.0f})\\fs{size:.0f}\\b1\\1c{col(colour)}\\bord5\\shad4\\3c&H000000&\\4c&H000000&\\4a&H40&"
                 underline = "\\u1" if len(w.text) >= 4 and seeded(w.index, "u") > 0.5 else ""
@@ -523,15 +624,15 @@ def grain_stamp(track: LyricTrack, ctx: Ctx, ev: Events) -> None:
     style, cw, ch, m, off = ctx
     for ph in phrases_of(track, max_words=7, offset=off):
         texts = [cased(w.text, style, force_upper=True) for w in ph.words]
-        base = fit(m, " ".join(texts), cw * 0.78, cw * 0.055, cw * 0.085) * user_scale(style)
+        base = fit(m, joined_text(ph.words, texts), cw * 0.78, cw * 0.055, cw * 0.085) * user_scale(style)
         emph = [is_emphasis(w, ph) for w in ph.words]
         sizes = [base * (1.3 if e else 1.0) for e in emph]
         widths = [m.width(t, s, bold=e) for t, s, e in zip(texts, sizes, emph)]
         space = m.width(" ", base) or base * 0.28
-        rows = wrap(widths, space, cw * 0.84)
+        rows = wrap(widths, gaps(ph.words, space), cw * 0.84)
         line_h = base * 1.45
         for r, row in enumerate(rows):
-            xs = row_x(widths, row, space, cw, "left", cw * 0.08)
+            xs = row_x(widths, row, gaps(ph.words, space), cw, "left", cw * 0.08)
             y = ch * 0.42 + r * line_h
             for i, x in zip(row, xs):
                 w = ph.words[i]
