@@ -1,7 +1,9 @@
+# Top-level deps. Exact versions live in requirements.lock (pip freeze).
+# torch wheels come from https://download.pytorch.org/whl/cu124 (GPU) or /cpu.
 torch
 torchaudio
 faster-whisper
-whisperx @ git+https://github.com/m-bain/whisperx.git
+whisperx @ git+https://github.com/m-bain/whisperx.git@2cfd7b7c5c7bba144954364db747319b50e8232b
 demucs
 librosa
 soundfile
@@ -11,7 +13,4 @@ uvicorn[standard]
 pydantic>=2
 aiosqlite
 python-multipart
-
-# dev / test
-pytest
-httpx
+fonttools

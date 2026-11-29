@@ -7,6 +7,7 @@ are imported lazily inside the function so a FastAPI import never loads them.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 
 
@@ -19,11 +20,26 @@ class Word:
     end: float
 
 
+@lru_cache(maxsize=2)
+def _whisper(name: str, device: str, compute_type: str):
+    """Load a whisper model once per process (loading costs seconds)."""
+    from faster_whisper import WhisperModel
+
+    return WhisperModel(name, device=device, compute_type=compute_type)
+
+
+@lru_cache(maxsize=4)
+def _aligner(language: str, device: str):
+    import whisperx
+
+    return whisperx.load_align_model(language_code=language, device=device)
+
+
 def transcribe_words(
     audio_path: str | Path,
     language: str | None = None,
     device: str | None = None,
-    whisper_model: str = "small.en",
+    whisper_model: str | None = None,
 ) -> list[Word]:
     """Transcribe ``audio_path`` into a list of timed ``Word`` objects.
 
@@ -35,20 +51,18 @@ def transcribe_words(
     if device is None:
         device = "cuda" if torch.cuda.is_available() else "cpu"
 
-    from faster_whisper import WhisperModel
     import whisperx
 
+    if whisper_model is None:
+        whisper_model = "small.en" if language == "en" else "small"
     compute_type = "int8" if device == "cpu" else "float16"
-    whisper = WhisperModel(whisper_model, device=device, compute_type=compute_type)
+    whisper = _whisper(whisper_model, device, compute_type)
     segments, info = whisper.transcribe(
         str(audio_path), word_timestamps=True, language=language
     )
     raw_segments = list(segments)
-    del whisper
 
-    align_model, align_metadata = whisperx.load_align_model(
-        language_code=info.language, device=device
-    )
+    align_model, align_metadata = _aligner(info.language, device)
     formatted = [{"start": s.start, "end": s.end, "text": s.text} for s in raw_segments]
     aligned = whisperx.align(
         formatted,
@@ -58,9 +72,6 @@ def transcribe_words(
         device,
         return_char_alignments=False,
     )
-    del align_model
-    if torch.cuda.is_available():
-        torch.cuda.empty_cache()
 
     words: list[Word] = []
     for seg in aligned.get("segments", []):

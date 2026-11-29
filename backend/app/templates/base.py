@@ -9,7 +9,7 @@ objects (stable sorts, no randomness).
 
 from __future__ import annotations
 
-import struct
+from functools import lru_cache
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Protocol
@@ -157,7 +157,7 @@ def lyric_line(
 
     if current:
         lines.append(_make_line(current, len(lines), prefix))
-        return lines
+    return lines
 
 
 def _make_line(words: list[Word], index: int, prefix: str) -> LyricLine:
@@ -240,12 +240,15 @@ def scatter_footage_clips(
     for i, (start, end) in enumerate(slots):
         asset = clips[i % count]
         slot_dur = max(0.1, end - start)
-        asset_dur = (
-            asset.duration if asset.duration and asset.duration > slot_dur else 180.0
-        )
-        max_start = max(1.0, asset_dur - slot_dur)
-        scatter_factor = ((i + 1) * GOLDEN_RATIO) % 1.0
-        slot_source_in = (base_in + (scatter_factor * max_start)) % max_start
+        if asset.duration and asset.duration <= slot_dur:
+            # Clip shorter than its slot: play it from the top (the compiler
+            # holds the last frame for the rest of the slot).
+            slot_source_in = 0.0
+        else:
+            asset_dur = asset.duration or 180.0
+            max_start = max(1.0, asset_dur - slot_dur)
+            scatter_factor = ((i + 1) * GOLDEN_RATIO) % 1.0
+            slot_source_in = (base_in + (scatter_factor * max_start)) % max_start
 
         transition = transition_factory(i, start, end) if transition_factory else None
         constructed.append(
@@ -264,107 +267,45 @@ def scatter_footage_clips(
 # ── Font scanning ──────────────────────────────────────────────────────────
 
 
+FONT_EXTS = {".ttf", ".otf"}
+
+
+def fonts_dir() -> Path:
+    return Path(__file__).resolve().parents[1] / "assets" / "fonts"
+
+
 def get_font_family_name(path: Path) -> str:
-    """Extract the internal Font Family Name from a TTF/OTF file's 'name' table."""
+    """Internal family name (what libass matches on), falling back to the stem."""
     try:
-        with open(path, "rb") as f:
-            header = f.read(12)
-            if len(header) < 12:
-                return path.stem
+        from fontTools.ttLib import TTFont
 
-            if header[:4] not in (b"\x00\x01\x00\x00", b"OTTO", b"true", b"typ1"):
-                return path.stem
-
-            num_tables = struct.unpack(">H", header[4:6])[0]
-            table_data = f.read(num_tables * 16)
-
-            name_offset = None
-            for i in range(num_tables):
-                rec = table_data[i * 16 : (i + 1) * 16]
-                if rec[:4] == b"name":
-                    name_offset = struct.unpack(">I", rec[8:12])[0]
-                    break
-
-                if name_offset is None:
-                    return path.stem
-
-                f.seek(name_offset)
-                name_header = f.read(6)
-                if len(name_header) < 6:
-                    return path.stem
-
-                _, count, string_offset = struct.unpack(">HHH", name_header)
-                string_storage = name_offset + string_offset
-                records = f.read(count * 12)
-
-                family_name = None
-                full_name = None
-
-                for i in range(count):
-                    rec = records[i * 12 : (i + 1) * 12]
-                    if len(rec) < 12:
-                        break
-                    platform_id, _, _, name_id, length, str_offset = struct.unpack(
-                        ">HHHHHH", rec
-                    )
-
-                    if name_id in (1, 4):
-                        cur = f.tell()
-                        f.seek(string_storage + str_offset)
-                        raw_str = f.read(length)
-                        f.seek(cur)
-
-                        val = None
-                        if platform_id in (0, 3):
-                            try:
-                                val = raw_str.decode("utf-16-be").strip()
-                            except UnicodeDecodeError:
-                                pass
-                        elif platform_id == 1:
-                            try:
-                                val = raw_str.decode("latin1").strip()
-                            except UnicodeDecodeError:
-                                pass
-                        else:
-                            try:
-                                val = raw_str.decode("utf-8", errors="ignore").strip()
-                            except Exception:
-                                pass
-
-                            if val:
-                                if name_id == 1 and not family_name:
-                                    family_name = val
-                                elif name_id == 4 and not full_name:
-                                    full_name = val
-
-            return family_name or full_name or path.stem
-    except Exception:
+        with TTFont(path, lazy=True) as font:
+            return font["name"].getBestFamilyName() or path.stem
+    except Exception:  # noqa: BLE001 - unreadable font, use the file name
         return path.stem
 
 
+@lru_cache(maxsize=1)
+def _scan_fonts(stamp: tuple[tuple[str, float], ...]) -> tuple[str, ...]:
+    names: list[str] = []
+    for name, _ in stamp:
+        family = get_font_family_name(fonts_dir() / name)
+        if family and family not in names:
+            names.append(family)
+    return tuple(names)
+
+
 def get_available_fonts() -> list[str]:
-    """Dynamically scan backend/app/assets/fonts/ for TTF/OTF fonts and resolve their family names."""
-    fonts_dir = Path(__file__).resolve().parents[1] / "assets" / "fonts"
-    fonts: list[str] = []
-    if fonts_dir.exists():
-        valid_exts = {".ttf", ".otf", ".woff", ".woff2"}
-
-        for entry in sorted(fonts_dir.iterdir()):
-            if entry.suffix.lower() == ".ttf":
-                target = entry.with_suffix(".ttf")
-                try:
-                    entry.rename(target)
-                    entry = target
-                except Exception:
-                    pass
-
-                if entry.suffix.lower() in valid_exts and not entry.name.startswith(
-                    "."
-                ):
-                    name = get_font_family_name(entry)
-                    if name and name not in fonts:
-                        fonts.append(name)
-
+    """Family names of bundled TTF/OTF fonts, cached until the folder changes."""
+    directory = fonts_dir()
+    stamp: tuple[tuple[str, float], ...] = ()
+    if directory.exists():
+        stamp = tuple(
+            (e.name, e.stat().st_mtime)
+            for e in sorted(directory.iterdir())
+            if e.suffix.lower() in FONT_EXTS and not e.name.startswith(".")
+        )
+    fonts = list(_scan_fonts(stamp))
     if "Arial" not in fonts:
         fonts.append("Arial")
     return fonts

@@ -9,7 +9,7 @@ Onbeat runs **on the artist's computer** (torch, demucs, whisper, ffmpeg). Runni
 | Code and releases | **GitHub** public repo plus **GitHub Releases** | free bandwidth, versioned zips, the update script reads its API |
 | Landing and download page | **Cloudflare Pages**, **Vercel Hobby** or **GitHub Pages** (a static site in `site/`) | free, custom domain, deploys on push |
 | "Download" button | links to `https://github.com/<you>/onbeat/releases/latest/download/Onbeat.zip` | always the newest version, no re-deploy |
-| Donations | **Ko-fi** (0% fee on one-off tips) or **GitHub Sponsors** | no backend needed |
+| Donations | **Ko-fi**: https://ko-fi.com/ianmadezoss | 0% fee on one-off tips, no backend needed |
 | Domain (optional) | about $10/yr, e.g. `onbeat.app` if it's free | the only real cost |
 
 The download page should have: one big button that detects Windows or Mac, a 3-step picture guide (unzip, double-click, wait for the browser), a 30-second demo reel, the system requirements, a donate button and a "Having trouble?" link to GitHub Discussions.

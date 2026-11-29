@@ -11,7 +11,7 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+REPO_ROOT = Path(__file__).resolve().parents[3]
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 STORAGE_DIR = Path(os.environ.get("ONBEAT_STORAGE", str(REPO_ROOT / "storage")))
 
@@ -25,6 +25,8 @@ class Settings:
     scenepack_dir: Path = STORAGE_DIR / "scenepacks"
     schema_dir: Path = REPO_ROOT / "docs" / "schema"
     db_path: Path = STORAGE_DIR / "onbeat.db"
+    cache_dir: Path = STORAGE_DIR / "cache"
+    frontend_dist: Path = REPO_ROOT / "frontend" / "dist"
 
     ffmpeg_bin: str = field(
         default_factory=lambda: os.environ.get("ONBEAT_FFMPEG", "ffmpeg")
@@ -54,7 +56,6 @@ class Settings:
         ".webm",
         ".avi",
         ".m4v",
-        ".mov",
         ".mpg",
     )
 
@@ -64,6 +65,7 @@ class Settings:
             self.temp_dir,
             self.output_dir,
             self.scenepack_dir,
+            self.cache_dir,
             self.schema_dir,
         ):
             path.mkdir(parents=True, exist_ok=True)

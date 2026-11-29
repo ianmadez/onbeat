@@ -2,6 +2,15 @@
 
 Newest first. One entry per choice: what, why, what we gave up.
 
+## 2026-11-30: Short clips hold their last frame instead of shrinking the edit
+**What:** A clip shorter than its beat slot plays from 0 and freezes on its last frame until the cut.
+**Why:** The old clamp made the video shorter than the song and broke the beat grid.
+**Gave up:** nothing. A loop or slow-motion option can come later.
+
+## 2026-11-30: fontTools reads font family names; deps are pinned in `requirements.lock`
+**What:** `fonttools` added (the hand-written parser was broken). `requirements.lock` is `pip freeze` from the working venv, with whisperx pinned to commit `2cfd7b7`. Dev deps are in `requirements-dev.txt`.
+**Why:** libass matches on the internal family name ("Most Wazted", not "MostWanted"), and one-click installs need reproducible versions.
+
 ## 2026-11-30: Distribution is GitHub Releases plus a static landing page, not Firebase
 **What:** Landing and download page on a free static host. The app zip lives on GitHub Releases. Donations go through Ko-fi or GitHub Sponsors.
 **Why:** The app runs locally (torch, demucs, ffmpeg), so the only thing to host is the download. Releases give free bandwidth and versioned assets. Firebase Storage needs the paid Blaze plan for new buckets and bills for egress, so a popular release would cost money.

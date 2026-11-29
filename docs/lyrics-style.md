@@ -25,6 +25,15 @@ Goal: lyrics on the 1080x1920 reels look designed, not like subtitles. Fonts can
 - **User fonts:** drag a `.ttf` or `.otf` into the picker and it's saved to `storage/fonts/user/`.
 - **Offline:** downloaded fonts keep working and the picker hides online-only entries.
 
-## Open questions for Ian
-- Do you mean vertical 9:16 reels (the current 1080x1920 default) or real 16:9? This changes the layout maths.
-- Do you have 2 or 3 reference reels whose lyric look you want? They make better preset targets than guesses.
+## Target: native 9:16 (1080x1920)
+Confirmed by Ian 2026-11-30. 16:9 is a later output preset.
+
+## Reference looks (from Ian, 2026-11-30)
+Every preset takes on the font the user picked, so the motion and layout carry the look, not a fixed typeface.
+1. https://www.youtube.com/watch?v=JPyOYoNleFo
+2. https://www.youtube.com/watch?v=nrcTcekt7rA
+3. https://www.youtube.com/watch?v=6So1S_KimF8
+4. https://www.youtube.com/watch?v=TlmrmBr1Sno
+5. https://www.youtube.com/watch?v=VZuLielE7Lc
+
+Before building: break each one down into a preset spec (layout, entry and exit, active-word treatment, beat reaction, layers and colour) and add the specs here. Claude can't watch video, so Ian either notes 1 to 2 lines per reference or drops screenshots or short screen recordings into `docs/refs/`.

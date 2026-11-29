@@ -157,12 +157,13 @@ def _clip_chain(
 def _escape_filter_path(path: str | Path) -> str:
     """Format path for FFmpeg filter arguments enclosed in single quotes.
 
-    Forward slashes work natively across Windows and POSIX. Colons MUST NOT
-    be escaped with backslashes inside single quotes, otherwise Windows fails
-    to resolve the drive root.
+    Forward slashes work natively across Windows and POSIX. Quoting only
+    protects the graph level; the filter's own option parser still splits on
+    ``:``, so the drive colon is escaped (``C\\:/...``). Without it a second
+    path option such as ``fontsdir`` fails to parse.
     """
     p = str(path).replace("\\", "/")
-    return p.replace("'", "'\\''")
+    return p.replace(":", "\\:").replace("'", "'\\''")
 
 
 @dataclass
@@ -183,6 +184,7 @@ def build_ffmpeg_command(
     output_path: str | Path,
     source_durations: dict[str, float] | None = None,
     ffmpeg: str = "ffmpeg",
+    quality: str = "final",
 ) -> BuildResult:
     """Build the full FFmpeg command for ``scene``.
 
@@ -197,10 +199,15 @@ def build_ffmpeg_command(
 
     # ── inputs ─────────────────────────────────────────────────────────────
     cmd = [ffmpeg, "-y", "-nostdin"]
+    # Each clip fills its full timeline slot. When the source runs out early
+    # the last frame is held (``holds``) so the video never ends before the song.
     durations: list[float] = []
+    holds: list[float] = []
     for span in spans:
         dur = span.effective_duration()
-        durations.append(dur)
+        slot = max(dur, span.slot)
+        durations.append(slot)
+        holds.append(slot - dur)
         cmd += ["-ss", f"{span.source_in:.3f}", "-t", f"{dur:.3f}", "-i", span.src]
 
     audio_index = len(spans)
@@ -223,7 +230,7 @@ def build_ffmpeg_command(
         transition = spans[i - 1].clip.transition if i > 0 else None
         head_pad = (transition.duration / 2.0) if transition else 0.0
         outgoing = span.clip.transition
-        tail_pad = (outgoing.duration / 2.0) if outgoing else 0.0
+        tail_pad = ((outgoing.duration / 2.0) if outgoing else 0.0) + holds[i]
         chain = _clip_chain(width, height, fps, head_pad, tail_pad)
         clip_outs.append(graph.add(chain, [f"[{i}:v]"]))
 
@@ -282,9 +289,9 @@ def build_ffmpeg_command(
         "-c:v",
         "libx264",
         "-preset",
-        "ultrafast",
+        "ultrafast" if quality == "preview" else "veryfast",
         "-crf",
-        "22",
+        "23" if quality == "preview" else "20",
         "-pix_fmt",
         "yuv420p",
         "-r",

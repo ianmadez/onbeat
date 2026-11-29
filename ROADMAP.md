@@ -2,21 +2,24 @@
 
 Status board. Every item links to the doc that holds its details. Newest decisions are in [docs/decisions.md](docs/decisions.md).
 
-**Now:** fix the self-inflicted bugs in [docs/audit-2026-11-30.md](docs/audit-2026-11-30.md) (P0 first), then the lyric style work.
+**Now:** lyric style work ([docs/lyrics-style.md](docs/lyrics-style.md)). The audit is done apart from three items listed in [docs/audit-2026-11-30.md](docs/audit-2026-11-30.md).
 
 ## Phase 0: Foundations (in progress)
 - [x] README, CLAUDE.md, roadmap and docs (2026-11-30)
-- [ ] `git init` and first commit. *Nothing is under version control yet.*
-- [ ] P0 fixes: [audit](docs/audit-2026-11-30.md#p0-broken-now)
-- [ ] P1 fixes: [audit](docs/audit-2026-11-30.md#p1-slows-you-down-or-hurts-users)
+- [x] `git init` and first commit (2026-11-30)
+- [x] P0 fixes: [audit](docs/audit-2026-11-30.md#p0-broken-now)
+- [x] P1 fixes (lyric generator moved to Phase 1): [audit](docs/audit-2026-11-30.md#p1-slows-you-down-or-hurts-users)
 
 ## Phase 1: Lyrics that look good
 - [ ] Lyric style engine and presets: [docs/lyrics-style.md](docs/lyrics-style.md)
 - [ ] Online fonts (Google Fonts via Fontsource, cached locally): [docs/lyrics-style.md#online-fonts](docs/lyrics-style.md#online-fonts)
 - [ ] Preview matches export (same font files in browser and libass)
 
+## Phase 1.5: UI and UX pass
+- [ ] Elevate the existing wizard with the `frontend-design` skill: keep the flow, steps and components, and polish hierarchy, spacing, motion, empty, loading and error states, small widths and copy for non-coders: [docs/ui-pass.md](docs/ui-pass.md)
+
 ## Phase 2: One-click for non-coders
-- [ ] Single process: FastAPI serves the built frontend and opens the browser: [docs/install.md](docs/install.md)
+- [x] Single process: FastAPI serves `frontend/dist` on :8000 (browser auto-open still to do): [docs/install.md](docs/install.md)
 - [ ] `Start Onbeat.bat` / `Update Onbeat.bat` using `uv`: [docs/install.md](docs/install.md)
 - [ ] Bundled ffmpeg, pinned deps, GPU auto-detect
 

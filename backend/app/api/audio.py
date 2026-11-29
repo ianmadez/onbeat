@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
 
 from fastapi import APIRouter, File, HTTPException, UploadFile
@@ -46,21 +47,22 @@ class AnalysisResult(CamelModel):
 @router.post("/upload", response_model=library.AssetRef)
 async def upload_audio(file: UploadFile = File(...)) -> library.AssetRef:
     settings = get_settings()
-    data = await file.read()
-    if not data:
-        raise HTTPException(status_code=400, detail="Empty upload")
     suffix = Path(file.filename or "").suffix.lower()
     if suffix not in settings.audio_extensions:
         raise HTTPException(
             status_code=415,
             detail=f"Unsupported audio type '{suffix or 'unknown'}'",
         )
-    return library.save_upload(
+    record = await asyncio.to_thread(
+        library.save_upload_stream,
         library.AUDIO_KIND,
         file.filename or "audio.bin",
-        data,
+        file.file,
         file.content_type or "application/octet-stream",
     )
+    if record is None:
+        raise HTTPException(status_code=400, detail="Empty upload")
+    return record
 
 
 @router.post("/{asset_id}/analyze", response_model=AnalysisResult)

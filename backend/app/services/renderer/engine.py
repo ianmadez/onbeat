@@ -103,6 +103,7 @@ def plan_render(
     output_path: str | Path | None = None,
     workdir: str | Path | None = None,
     probe: bool = True,
+    quality: str = "final",
 ) -> RenderPlan:
     """Compile ``timeline`` into an executable ``RenderPlan`` (no ffmpeg run)."""
     settings = get_settings()
@@ -131,6 +132,7 @@ def plan_render(
         output_path=output_path,
         source_durations=source_durations,
         ffmpeg=settings.ffmpeg_bin,
+        quality=quality,
     )
     return RenderPlan(
         cmd=result.cmd,

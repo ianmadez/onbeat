@@ -7,10 +7,12 @@ Each upload lives in ``storage/uploads/{audio|footage}/`` with a sidecar
 from __future__ import annotations
 
 import json
+import shutil
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import BinaryIO
 
 from ..core.config import get_settings
 
@@ -67,6 +69,39 @@ def save_upload(
         path=str(path),
         mime=mime,
         size=len(data),
+        kind=kind,
+        createdAt=_utcnow(),
+    )
+    _record_path(kind, asset_id).write_text(
+        json.dumps(record.__dict__), encoding="utf-8"
+    )
+    return record
+
+
+def save_upload_stream(
+    kind: str,
+    filename: str,
+    fileobj: BinaryIO,
+    mime: str = "application/octet-stream",
+) -> AssetRef | None:
+    """Stream an upload to disk in 1 MB chunks. Returns None for an empty file."""
+    directory = _dir(kind)
+    directory.mkdir(parents=True, exist_ok=True)
+    asset_id = uuid.uuid4().hex[:12]
+    safe_name = Path(filename or "upload.bin").name
+    path = directory / f"{asset_id}{Path(safe_name).suffix.lower()}"
+    with path.open("wb") as out:
+        shutil.copyfileobj(fileobj, out, length=1 << 20)
+    size = path.stat().st_size
+    if size == 0:
+        path.unlink(missing_ok=True)
+        return None
+    record = AssetRef(
+        id=asset_id,
+        filename=safe_name,
+        path=str(path),
+        mime=mime,
+        size=size,
         kind=kind,
         createdAt=_utcnow(),
     )

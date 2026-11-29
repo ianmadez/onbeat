@@ -30,7 +30,7 @@ Mac and Linux: see [docs/install.md](docs/install.md).
 
 ## Support it
 
-Onbeat is free. If it saves you time, a [donation](#) keeps it growing.
+Onbeat is free. If it saves you time, a [Ko-fi tip](https://ko-fi.com/ianmadezoss) keeps it growing.
 
 ## For developers
 

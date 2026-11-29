@@ -6,7 +6,7 @@ import asyncio
 import re
 import uuid
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -17,7 +17,12 @@ from ..models.db_models import RenderRecord
 from ..models.timeline import CamelModel, Timeline, ValidationResult
 from ..services import library, renders
 from ..services.compiler.validation import validate_timeline
-from ..services.renderer.engine import RenderError, plan_render, run_render
+from ..services.renderer.engine import (
+    RenderError,
+    ffprobe_duration,
+    plan_render,
+    run_render,
+)
 from ..templates.base import (
     TEMPLATES,
     Beat,
@@ -100,7 +105,8 @@ def _build_context(params: dict[str, Any]) -> TemplateContext:
     for footage_id in params.get("footage_ids", []):
         asset = library.load_asset(library.FOOTAGE_KIND, footage_id)
         if asset is not None:
-            clips.append(ClipAsset(id=asset.id, path=asset.path))
+            duration = ffprobe_duration(asset.path) or 0.0
+            clips.append(ClipAsset(id=asset.id, path=asset.path, duration=duration))
 
     audio_path: str | None = None
     audio_id = params.get("audio_id")
@@ -151,6 +157,7 @@ async def validate(req: ValidateRequest) -> ValidationResult:
 class RenderRequest(CamelModel):
     timeline: Timeline
     output_name: str | None = None
+    quality: Literal["preview", "final"] = "final"
 
 
 @router.post("/render", response_model=RenderRecord)
@@ -163,21 +170,24 @@ async def render(req: RenderRequest, db=Depends(get_db)) -> RenderRecord:
     )
     await renders.insert_render(db, record)
     asyncio.get_running_loop().create_task(
-        _run_render_job(req.timeline, job_id, req.output_name)
+        _run_render_job(req.timeline, job_id, req.output_name, req.quality)
     )
     return record
 
 
 async def _run_render_job(
-    timeline: Timeline, job_id: str, output_name: str | None
+    timeline: Timeline,
+    job_id: str,
+    output_name: str | None,
+    quality: str = "final",
 ) -> None:
     settings = get_settings()
     async with renders_connection() as db:
         try:
             await _set_status(db, job_id, "running", 0.0)
             safe = re.sub(r"[^\w.-]+", "_", output_name or "onbeat") or "onbeat"
-            output_path = settings.output_dir / f"{safe}.mp4"
-            plan = plan_render(timeline, output_path=output_path)
+            output_path = settings.output_dir / f"{safe}-{job_id[:6]}.mp4"
+            plan = plan_render(timeline, output_path=output_path, quality=quality)
 
             loop = asyncio.get_running_loop()
             queue: asyncio.Queue[float] = asyncio.Queue()
@@ -188,10 +198,15 @@ async def _run_render_job(
             task = asyncio.create_task(
                 asyncio.to_thread(run_render, plan, on_progress=on_progress)
             )
+            last_written = 0.0
             while True:
-                done, _ = await asyncio.wait({task}, timeout=0.25)
+                done, _ = await asyncio.wait({task}, timeout=0.5)
+                latest: float | None = None
                 while not queue.empty():
-                    await _set_status(db, job_id, "running", queue.get_nowait())
+                    latest = queue.get_nowait()
+                if latest is not None and latest - last_written >= 0.01:
+                    await _set_status(db, job_id, "running", latest)
+                    last_written = latest
                 if done:
                     break
 

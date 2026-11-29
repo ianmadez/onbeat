@@ -301,7 +301,7 @@
           "type": "string"
         },
         "verticalAlign": {
-          "default": "bottom",
+          "default": "center",
           "enum": [
             "top",
             "center",

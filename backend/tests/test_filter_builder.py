@@ -109,7 +109,7 @@ def test_transition_window_centered() -> None:
     assert abs(end - 5.5) < 1e-6
 
 
-def test_source_short_clamps_duration(tmp_path) -> None:
+def test_source_short_holds_last_frame(tmp_path) -> None:
     timeline = _timeline()
     ass = tmp_path / "lyrics.ass"
     ass.write_text("fixture", encoding="utf-8")
@@ -121,6 +121,9 @@ def test_source_short_clamps_duration(tmp_path) -> None:
         output_path=tmp_path / "out.mp4",
         source_durations={"/v/0.mp4": 3.0, "/v/1.mp4": 20.0},
     )
-    # clip0: source_in=1.0 so available = 3.0 - 1.0 = 2.0; clamped to 2s.
-    # total = 2 + 5 = 7s.
-    assert abs(result.duration - 7.0) < 1e-6
+    # clip0: source_in=1.0 so only 2s of source exist. Its slot is still
+    # filled: the input is read for 2s and the last frame held via tpad.
+    i = result.cmd.index("/v/0.mp4")
+    assert result.cmd[i - 3 : i - 1] == ["-t", "2.000"]
+    assert "stop_mode=clone" in result.filter_complex
+    assert abs(result.duration - 10.0) < 1e-6  # 5s + 5s slots, not clamped
