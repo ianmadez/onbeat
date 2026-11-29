@@ -227,6 +227,7 @@ def build_ffmpeg_command(
     source_durations: dict[str, float] | None = None,
     ffmpeg: str = "ffmpeg",
     quality: str = "final",
+    fonts_dir: str | Path | None = None,
 ) -> BuildResult:
     """Build the full FFmpeg command for ``scene``.
 
@@ -309,7 +310,7 @@ def build_ffmpeg_command(
         current = graph.add(punch, [current])
 
     # ── ASS overlay ────────────────────────────────────────────────────────
-    fonts_dir = Path(__file__).resolve().parents[2] / "assets" / "fonts"
+    fonts_dir = fonts_dir or Path(__file__).resolve().parents[2] / "assets" / "fonts"
     chain = (
         f"subtitles='{_escape_filter_path(ass_path)}'"
         f":fontsdir='{_escape_filter_path(fonts_dir)}'"

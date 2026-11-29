@@ -13,7 +13,7 @@ from __future__ import annotations
 import hashlib
 import re
 from dataclasses import dataclass
-from functools import lru_cache
+from functools import cached_property, lru_cache
 from pathlib import Path
 from typing import Callable
 
@@ -126,23 +126,13 @@ def is_emphasis(w: W, phrase: Phrase) -> bool:
 # ── measuring ──────────────────────────────────────────────────────────────
 
 
-def _font_dirs() -> list[Path]:
-    from ...core.config import get_settings
-    from ...templates.base import fonts_dir
-
-    dirs = [fonts_dir(), get_settings().storage_dir / "fonts"]
-    return [d for d in dirs if d.exists()]
-
-
-@lru_cache(maxsize=64)
 def font_path(family: str) -> str | None:
+    from ...services.fonts import font_files
     from ...templates.base import get_font_family_name
 
-    for directory in _font_dirs():
-        for entry in sorted(directory.rglob("*")):
-            if entry.suffix.lower() in (".ttf", ".otf"):
-                if get_font_family_name(entry).lower() == family.lower():
-                    return str(entry)
+    for entry in font_files():
+        if get_font_family_name(entry).lower() == family.lower():
+            return str(entry)
     return None
 
 
@@ -153,14 +143,47 @@ def _pil_font(path: str, size: int):
     return ImageFont.truetype(path, size)
 
 
+@lru_cache(maxsize=64)
+def libass_em_ratio(path: str) -> float:
+    try:
+        from fontTools.ttLib import TTFont
+
+        with TTFont(path, lazy=True) as font:
+            upem = font["head"].unitsPerEm
+            os2 = font["OS/2"] if "OS/2" in font else None
+            height = (os2.usWinAscent + os2.usWinDescent) if os2 else 0
+            if height <= 0:
+                hhea = font["hhea"]
+                height = hhea.ascent - hhea.descent
+        return upem / height if height > 0 else 1.0
+    except Exception:  # noqa: BLE001
+        return 1.0
+
+
 @dataclass
 class Measure:
     """Text width in canvas pixels for a family at a size."""
 
     family: str
 
+    @cached_property
+    def path(self) -> str | None:
+        return font_path(self.family)  # looked up once per render
+
+    @cached_property
+    def em_ratio(self) -> float:
+        """libass ``\\fs`` -> em size.
+
+        libass scales a font so ascent + descent (OS/2 win metrics, else hhea)
+        equals ``\\fs``; Pillow's size is the em. Tall fonts (Anton) differ a lot.
+        """
+        if self.path is None:
+            return 1.0
+        return libass_em_ratio(self.path)
+
     def width(self, text: str, size: float, bold: bool = False) -> float:
-        path = font_path(self.family)
+        path = self.path
+        size = size * self.em_ratio
         size_i = max(1, int(round(size)))
         try:
             if path is None:
@@ -178,7 +201,9 @@ def fit(m: Measure, text: str, target_w: float, lo: float, hi: float, bold: bool
     """
     probe = 100.0
     width = max(1.0, m.width(text, probe, bold=bold))
-    return max(lo, min(hi, probe * target_w / width))
+    # lo/hi are glyph (em) sizes; libass \fs is taller for tall fonts.
+    r = m.em_ratio or 1.0
+    return max(lo / r, min(hi / r, probe * target_w / width))
 
 
 def user_scale(style: LyricStyle) -> float:
@@ -364,7 +389,7 @@ def _hero(w: W, until: float, ctx: Ctx, ev: Events, colour: str, alt: str, y: fl
     style, cw, ch, m, _ = ctx
     text = cased(w.text, style, force_upper=True)
     probe = 100.0
-    size = min(ch * 0.2, probe * cw * 0.9 / max(1.0, m.width(text, probe, bold=True)))
+    size = min(ch * 0.2, probe * cw * 0.82 / max(1.0, m.width(text, probe, bold=True)))
     base = f"\\an5\\pos({cw / 2:.0f},{y:.0f})\\b1\\fs{size:.0f}\\fscy115\\bord0\\shad0"
     start = w.start
     if glitch:

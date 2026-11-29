@@ -308,22 +308,18 @@ def get_font_family_name(path: Path) -> str:
 def _scan_fonts(stamp: tuple[tuple[str, float], ...]) -> tuple[str, ...]:
     names: list[str] = []
     for name, _ in stamp:
-        family = get_font_family_name(fonts_dir() / name)
+        family = get_font_family_name(Path(name))
         if family and family not in names:
             names.append(family)
     return tuple(names)
 
 
 def get_available_fonts() -> list[str]:
-    """Family names of bundled TTF/OTF fonts, cached until the folder changes."""
-    directory = fonts_dir()
-    stamp: tuple[tuple[str, float], ...] = ()
-    if directory.exists():
-        stamp = tuple(
-            (e.name, e.stat().st_mtime)
-            for e in sorted(directory.iterdir())
-            if e.suffix.lower() in FONT_EXTS and not e.name.startswith(".")
-        )
+    """Family names of bundled, downloaded and user fonts (bundled first),
+    cached until any font file changes."""
+    from ..services.fonts import font_files
+
+    stamp = tuple((str(p), p.stat().st_mtime) for p in font_files())
     fonts = list(_scan_fonts(stamp))
     if "Arial" not in fonts:
         fonts.append("Arial")

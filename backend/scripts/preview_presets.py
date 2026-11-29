@@ -28,7 +28,7 @@ from app.models.timeline import (  # noqa: E402
 from app.services.compiler.ass_generator import write_ass  # noqa: E402
 from app.services.compiler.filter_builder import _escape_filter_path  # noqa: E402
 from app.services.compiler.lyric_presets import PRESETS  # noqa: E402
-from app.templates.base import fonts_dir  # noqa: E402
+from app.services.fonts import render_fonts_dir  # noqa: E402
 
 #: (word, start, end). Held words (>=0.45 s) trigger hero / echo / emphasis.
 SAMPLE = [
@@ -58,7 +58,7 @@ def main() -> None:
     args = ap.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    fonts = _escape_filter_path(fonts_dir())
+    fonts = _escape_filter_path(render_fonts_dir(out))
 
     for preset in PRESETS:
         if args.only and preset != args.only:

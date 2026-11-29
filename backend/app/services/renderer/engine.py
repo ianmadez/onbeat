@@ -20,6 +20,7 @@ from ...core.config import get_settings
 from ...models.timeline import LyricTrack, Scene, Timeline
 from ..compiler.ass_generator import write_ass
 from ..compiler.filter_builder import build_ffmpeg_command, flatten_scene
+from ..fonts import render_fonts_dir
 
 
 class RenderError(RuntimeError):
@@ -133,6 +134,7 @@ def plan_render(
         source_durations=source_durations,
         ffmpeg=settings.ffmpeg_bin,
         quality=quality,
+        fonts_dir=render_fonts_dir(workdir),
     )
     return RenderPlan(
         cmd=result.cmd,
