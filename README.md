@@ -8,9 +8,13 @@ Drop in a track and some footage. Onbeat finds the beat, transcribes your lyrics
 - **Private.** Your music never leaves your computer.
 - **Yours to edit.** Fix any lyric, move any cut, then pick a style and export.
 
+![Onbeat: pick a lyric style and font, with a live Reels-style preview](docs/img/step-3-style.png)
+
+<p align="center"><a href="https://getonbeat.vercel.app"><b>getonbeat.vercel.app</b></a> · <a href="https://github.com/ianmadez/onbeat/releases/latest/download/Onbeat.zip">Download for Windows</a> · <a href="https://ko-fi.com/ianmadezoss">Ko-fi</a></p>
+
 ## Get it (Windows)
 
-1. Download the latest **Onbeat.zip** from [getonbeat.vercel.app](https://getonbeat.vercel.app) *(the one-click zip lands with v0.1; until then, run from source below)*.
+1. Download **[Onbeat.zip](https://github.com/ianmadez/onbeat/releases/latest/download/Onbeat.zip)** (also on [getonbeat.vercel.app](https://getonbeat.vercel.app)).
 2. Unzip it anywhere, for example your Desktop.
 3. Double-click **`Start Onbeat.bat`**.
 
@@ -21,6 +25,9 @@ The first launch downloads what Onbeat needs (about 3 GB, one time only). After 
 Mac and Linux: see [docs/install.md](docs/install.md).
 
 ## How to use it
+
+![Step 1: drop in your song](docs/img/step-1-song.png)
+
 
 1. **Song.** Upload your track and trim the part you want (15 to 60 seconds works best).
 2. **Lyrics.** Onbeat transcribes them. Fix any wrong word in the editor.

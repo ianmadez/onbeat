@@ -107,6 +107,22 @@ export function Landing() {
           </ol>
         </section>
 
+        {/* Inside the app */}
+        <section aria-labelledby="app-h" className="border-t border-white/10 py-20">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <h2 id="app-h" className="text-3xl text-white sm:text-4xl">What you’re actually clicking.</h2>
+            <p className="max-w-md text-zinc-400">Five steps down the left, your video live on the right. That’s the whole app.</p>
+          </div>
+          <div className="mt-10 grid gap-5 lg:grid-cols-[1.6fr_1fr]">
+            <figure className="overflow-hidden rounded-2xl ring-1 ring-white/10">
+              <img src="/screens/step-3-style.webp" width={1600} height={1100} loading="lazy" alt="Onbeat's Style step: five lyric styles, a font picker with Google Fonts search, and a live Reels-style preview" className="block h-auto w-full" />
+            </figure>
+            <figure className="overflow-hidden rounded-2xl ring-1 ring-white/10">
+              <img src="/screens/step-1-song.webp" width={1600} height={1100} loading="lazy" alt="Onbeat's first step: choose your song, with the lyric preview playing on the right" className="block h-full w-full object-cover object-left-top" />
+            </figure>
+          </div>
+        </section>
+
         {/* Styles */}
         <section aria-labelledby="styles-h" className="border-t border-white/10 py-20">
           <div className="flex flex-wrap items-end justify-between gap-4">

@@ -39,7 +39,8 @@ export function OnbeatWizard() {
     const timeline = useTimeline()
     const renderJob = useRenderJob()
 
-    const [step, setStep] = useState(1)
+    // ?step=N opens a later step directly (screenshots, docs); steps still need their data
+    const [step, setStep] = useState(() => Math.min(5, Math.max(1, Number(new URLSearchParams(window.location.search).get("step")) || 1)))
     const [templates, setTemplates] = useState<TemplateInfo[]>([])
     const [footage, setFootage] = useState<AssetRef[]>([])
     const [footageLoading, setFootageLoading] = useState(true)
