@@ -113,7 +113,29 @@ try {
     $py = Join-Path $venv 'Scripts\python.exe'
     $have = if (Test-Path $stamp) { (Get-Content $stamp -Raw).Trim() } else { '' }
 
-    if (-not (Test-Path $py) -or $have -ne $want) {
+    # Already have a Python that runs Onbeat (e.g. a dev venv)? Point to it with
+    # ONBEAT_PYTHON or python-path.txt next to "Start Onbeat.bat" and setup is
+    # skipped entirely, after checking it really has what Onbeat needs.
+    $existing = $env:ONBEAT_PYTHON
+    $pathFile = Join-Path $Root 'python-path.txt'
+    if (-not $existing -and (Test-Path $pathFile)) { $existing = (Get-Content $pathFile -Raw).Trim().Trim('"') }
+    $useExisting = $false
+    if ($existing) {
+        if (Test-Path $existing) {
+            & $existing -c "import torch, torchaudio, whisperx, demucs, librosa, faster_whisper, fastapi, uvicorn, fontTools, yt_dlp" *> $null
+            if ($LASTEXITCODE -eq 0) {
+                $py = $existing
+                $useExisting = $true
+                Ok "Using your existing Python setup: $existing (nothing to download)."
+            } else {
+                Say "Your Python at $existing is missing some of Onbeat's packages, so setting up Onbeat's own instead."
+            }
+        } else {
+            Say "python-path points to $existing, which doesn't exist. Setting up Onbeat's own Python instead."
+        }
+    }
+
+    if (-not $useExisting -and (-not (Test-Path $py) -or $have -ne $want)) {
         $env:UV_PYTHON_INSTALL_DIR = Join-Path $Runtime 'python'
         # Our own uv gets a private cache we can delete after setup. A uv that
         # was already on the PC keeps its shared cache, so any packages already
@@ -130,7 +152,8 @@ try {
 
         $index = "https://download.pytorch.org/whl/$flavour"
         $gpuNote = if ($flavour -eq 'cpu') { 'no NVIDIA GPU found, using CPU, about 1 GB' } else { 'NVIDIA GPU found, about 3.5 GB' }
-        Say "Installing the audio AI engine ($gpuNote). One time only, grab a drink..."
+        if ($have) { Say "Checking the audio AI engine ($flavour)..." }
+        else { Say "Installing the audio AI engine ($gpuNote). One time only, grab a drink..." }
         & $uv pip install --python $py @TorchPins --index-url $index; Check 'Installing PyTorch'
 
         Say 'Installing the rest of Onbeat...'

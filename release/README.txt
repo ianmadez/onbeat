@@ -14,3 +14,7 @@ Updates never touch it.
 
 Problems? https://github.com/ianmadez/onbeat/issues
 Free and open source (MIT). Support it: https://ko-fi.com/ianmadezoss
+
+Already have Python with PyTorch set up (developers)? Put the full path
+to that python.exe in a file called "python-path.txt" next to
+"Start Onbeat" and setup is skipped entirely.
