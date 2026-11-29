@@ -1,0 +1,218 @@
+import { useEffect, useMemo, useState, type CSSProperties } from 'react'
+
+import type { LyricPreset } from '../../types/timeline'
+
+/**
+ * Live 9:16 approximation of a lyric preset.
+ *
+ * The real look is rendered by libass at export (backend
+ * `services/compiler/lyric_presets.py`); this mirrors its layout, colours and
+ * rhythm in CSS so artists can pick a style and font at a glance. Sizes use
+ * container units (cqw), so the same markup works as a thumbnail or a monitor.
+ */
+
+
+const LIME = '#E4FF4F'
+const VIOLET = '#9B7BFF'
+const GOLD = '#FFB43C'
+const PASTELS = ['#9FF5D0', '#FFE38A', '#B7A6FF', '#FF9FB0', '#8FD3FF', '#F2F2F2']
+
+const SAMPLE = 'I tried to understand but I’m lacking the bandwidth a rock in a hard place'
+
+/** Deterministic 0..1 per index, so jitter doesn't shuffle on re-render. */
+const seeded = (i: number) => {
+  const x = Math.sin(i * 12.9898 + 78.233) * 43758.5453
+  return x - Math.floor(x)
+}
+
+const isHeld = (w: string) => w.replace(/[^\p{L}\p{N}]/gu, '').length >= 6
+
+function phrasesOf(words: string[], size = 6): string[][] {
+  const out: string[][] = []
+  for (let i = 0; i < words.length; i += size) out.push(words.slice(i, i + size))
+  return out.filter((p) => p.length > 0)
+}
+
+const outline = (w = '0.5cqw'): CSSProperties => ({
+  WebkitTextStroke: `${w} #000`,
+  paintOrder: 'stroke fill',
+})
+
+interface LyricPreviewProps {
+  preset: LyricPreset
+  fontFamily: string
+  /** Real lyrics when available; falls back to a sample line. */
+  words?: string[]
+  bpm?: number | null
+  /** Thumbnails can run slower and skip the beat pulse. */
+  compact?: boolean
+  className?: string
+}
+
+export function LyricPreview({ preset, fontFamily, words, bpm, compact, className = '' }: LyricPreviewProps) {
+  const phrases = useMemo(() => {
+    const source = words && words.length >= 3 ? words.slice(0, 36) : SAMPLE.split(' ')
+    return phrasesOf(source, preset === 'confetti-type' ? 10 : 6)
+  }, [words, preset])
+
+  const [tick, setTick] = useState(0)
+  const stepMs = compact ? 520 : 430
+  useEffect(() => {
+    const id = window.setInterval(() => setTick((t) => t + 1), stepMs)
+    return () => window.clearInterval(id)
+  }, [stepMs])
+
+  // Each phrase shows its words one by one, then holds for two ticks.
+  const lengths = phrases.map((p) => p.length + 2)
+  const cycle = lengths.reduce((a, b) => a + b, 0) || 1
+  let t = tick % cycle
+  let pi = 0
+  while (pi < lengths.length - 1 && t >= lengths[pi]!) t -= lengths[pi++]!
+  const phrase = phrases[pi] ?? []
+  const k = Math.min(t, phrase.length - 1)
+  const shown = phrase.slice(0, k + 1)
+  const current = phrase[k] ?? ''
+
+  const beatSeconds = bpm && bpm > 40 ? 60 / bpm : 0.5
+  const family = `"${fontFamily}", 'Outfit', sans-serif`
+
+  return (
+    <div
+      className={`lyric-frame relative aspect-[9/16] w-full overflow-hidden bg-ink-2 ${className}`}
+      aria-label={`Preview of the ${preset} lyric style`}
+      role="img"
+    >
+      {/* Stand-in for footage: a dim, slow-moving frame so text reads as "over video". */}
+      <div
+        className="absolute inset-0"
+        style={{
+          background:
+            'radial-gradient(120% 70% at 30% 20%, #2a2f3d 0%, transparent 60%), radial-gradient(90% 60% at 80% 85%, #1d2433 0%, transparent 65%), #0d0e12',
+          animation: compact ? undefined : `beat ${beatSeconds}s ease-out infinite`,
+        }}
+      />
+      <div className="absolute inset-0" style={{ fontFamily: family }}>
+        {preset === 'accent-build' && (
+          <div className="absolute inset-x-[8%] top-[13%] flex flex-wrap justify-center gap-x-[0.28em] leading-[1.25]" style={{ fontSize: '8.4cqw', fontWeight: 600 }}>
+            {shown.map((w, i) => (
+              <span
+                key={`${pi}-${i}`}
+                style={{ color: i === k ? GOLD : '#fff', ...outline('0.55cqw'), animation: i === k ? 'word-pop 140ms ease-out' : undefined, display: 'inline-block', transform: `translateY(${(seeded(i) - 0.5) * 0.6}cqw)` }}
+              >
+                {w}
+              </span>
+            ))}
+          </div>
+        )}
+
+        {(preset === 'hero-word' || preset === 'echo-stack') &&
+          (isHeld(current) ? (
+            <HeroOrEcho preset={preset} word={current} phraseSoFar={shown.join(' ')} pi={pi} k={k} />
+          ) : (
+            <div
+              className="absolute left-[9%] right-[8%] top-[30%] flex flex-wrap gap-x-[0.25em] uppercase leading-[1.02]"
+              style={{
+                fontSize: '11cqw',
+                fontWeight: 800,
+                transform: preset === 'hero-word' ? `rotate(${-(3 + seeded(pi) * 5)}deg) skewX(-4deg)` : undefined,
+                fontStyle: pi % 2 ? 'italic' : 'normal',
+              }}
+            >
+              {shown.map((w, i) => (
+                <span key={`${pi}-${i}`} style={{ color: i === k && preset === 'hero-word' ? VIOLET : LIME, animation: i === k ? 'word-stamp 120ms ease-out' : undefined }}>
+                  {w}
+                </span>
+              ))}
+            </div>
+          ))}
+        {preset === 'echo-stack' && (
+          <div className="absolute inset-x-[6%] bottom-[18%] text-center font-semibold italic uppercase" style={{ fontSize: '4.6cqw', color: LIME }}>
+            {shown.join(' ')}
+          </div>
+        )}
+
+        {preset === 'confetti-type' && (
+          <div className="absolute inset-x-[7%] top-[22%] flex flex-wrap justify-center gap-x-[0.32em] leading-[1.3]" style={{ fontSize: '7.6cqw', fontWeight: 800 }}>
+            {shown.map((w, i) => (
+              <span
+                key={`${pi}-${i}`}
+                style={{
+                  color: PASTELS[Math.floor(seeded(i * 7 + pi) * PASTELS.length)],
+                  ...outline('0.8cqw'),
+                  textShadow: '0.6cqw 0.6cqw 0 rgba(0,0,0,.45)',
+                  transform: `translateY(${(seeded(i + 3) - 0.5) * 1.2}cqw)`,
+                  display: 'inline-block',
+                  textDecoration: i === k && w.length >= 4 ? 'underline' : undefined,
+                  textUnderlineOffset: '0.18em',
+                  animation: i === k ? 'word-stamp 100ms ease-out' : undefined,
+                }}
+              >
+                {w}
+              </span>
+            ))}
+          </div>
+        )}
+
+        {preset === 'grain-stamp' && (
+          <div className="absolute left-[8%] right-[10%] top-[42%] flex flex-wrap items-baseline gap-x-[0.3em] uppercase text-white" style={{ fontSize: '6.2cqw' }}>
+            {shown.map((w, i) => (
+              <span
+                key={`${pi}-${i}`}
+                style={{
+                  fontSize: isHeld(w) ? '1.3em' : undefined,
+                  fontWeight: isHeld(w) ? 800 : 500,
+                  animation: i === k ? 'word-stamp 160ms ease-out' : undefined,
+                  textShadow: '0 0.3cqw 0.6cqw rgba(0,0,0,.5)',
+                }}
+              >
+                {w}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function HeroOrEcho(props: { preset: LyricPreset; word: string; phraseSoFar: string; pi: number; k: number }) {
+  const { word } = props
+  const text = word.toUpperCase()
+  // Fit ~82% of the frame width; heavy grotesks run ~0.62em per glyph.
+  const size = Math.min(26, 82 / Math.max(1, text.length * 0.62))
+  if (props.preset === 'echo-stack') {
+    return (
+      <div className="absolute inset-x-0 top-[26%] flex flex-col items-center" style={{ fontSize: `${Math.min(size, 15)}cqw`, fontWeight: 800, lineHeight: 0.62 }}>
+        {[4, 3, 2, 1, 0].map((i) => (
+          <span
+            key={`${props.pi}-${props.k}-${i}`}
+            style={{
+              color: i % 2 === 0 ? LIME : VIOLET,
+              opacity: 1 - i * 0.19,
+              transform: `scaleY(${1 - i * 0.09})`,
+              animation: `word-stamp 140ms ease-out ${i * 40}ms both`,
+            }}
+          >
+            {text}
+          </span>
+        ))}
+      </div>
+    )
+  }
+  return (
+    <>
+      <div className="absolute inset-x-0 top-[34%] text-center" style={{ fontSize: `${size}cqw`, fontWeight: 800, lineHeight: 1, color: LIME, animation: 'hero-in 180ms steps(3) both' }} key={`${props.pi}-${props.k}`}>
+        {text}
+      </div>
+      <div className="absolute inset-x-[8%] top-[52%] text-center font-semibold uppercase" style={{ fontSize: '3.8cqw', color: VIOLET }}>
+        {props.phraseSoFar}
+      </div>
+      <div
+        className="absolute left-[5%] top-1/2 origin-left whitespace-nowrap font-semibold uppercase"
+        style={{ fontSize: '3.2cqw', color: VIOLET, transform: 'rotate(-90deg) translateX(-50%)' }}
+      >
+        {props.phraseSoFar}
+      </div>
+    </>
+  )
+}

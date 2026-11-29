@@ -11,38 +11,40 @@ interface StepShellProps {
 
 export function StepShell({ step, title, subtitle, badge, footer, children }: StepShellProps) {
   return (
-    <div className="relative flex flex-col rounded-2xl border border-white/10 bg-zinc-950/70 p-6 shadow-2xl backdrop-blur-2xl sm:p-8">
-      {/* Header */}
-      <div className="mb-6 flex flex-col gap-2 border-b border-white/5 pb-5 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <div className="flex items-center gap-3">
-            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/10 font-mono text-xs font-bold text-fuchsia-400">
-              0{step}
-            </span>
-            <h2 className="font-display text-2xl font-bold tracking-tight text-white sm:text-3xl">
-              {title}
-            </h2>
-          </div>
-          <p className="mt-1.5 text-xs text-zinc-400 sm:text-sm">{subtitle}</p>
-        </div>
+    <section
+      aria-labelledby={`step-${step}-title`}
+      className="relative animate-rise overflow-hidden rounded-2xl bg-ink-2/90 ring-1 ring-white/10"
+    >
+      {/* Oversized outline numeral: the step's "track number" */}
+      <span
+        aria-hidden
+        className="numeral-outline pointer-events-none absolute -right-2 -top-8 select-none font-display text-[9rem] leading-none font-bold sm:text-[12rem]"
+      >
+        {String(step).padStart(2, '0')}
+      </span>
+
+      <header className="relative px-6 pt-7 pb-6 sm:px-9 sm:pt-9">
+        <p className="label">Step {step} of 5</p>
+        <h2 id={`step-${step}-title`} className="mt-2 text-3xl text-white sm:text-4xl">
+          {title}
+        </h2>
+        <p className="mt-2 max-w-xl text-[15px] leading-relaxed text-zinc-400">{subtitle}</p>
         {badge && (
-          <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-fuchsia-500/30 bg-fuchsia-500/10 px-3 py-1 font-mono text-[11px] font-semibold text-fuchsia-300">
-            <span className="h-1.5 w-1.5 rounded-full bg-fuchsia-400 animate-pulse" />
+          <span className="mt-4 inline-flex items-center gap-2 rounded-full bg-white/[0.06] px-3 py-1 text-xs text-zinc-200 ring-1 ring-white/10">
+            <span className="h-1.5 w-1.5 rounded-full bg-acid" />
             {badge}
           </span>
         )}
-      </div>
+      </header>
 
-      {/* Body */}
-      <div className="flex-1">{children}</div>
+      <div className="relative px-6 pb-8 sm:px-9">{children}</div>
 
-      {/* Footer */}
       {footer && (
-        <div className="mt-8 flex items-center justify-between border-t border-white/5 pt-6">
+        <footer className="relative flex items-center justify-between gap-3 border-t border-white/10 bg-ink/40 px-6 py-4 sm:px-9">
           {footer}
-        </div>
+        </footer>
       )}
-    </div>
+    </section>
   )
 }
 
@@ -50,27 +52,17 @@ interface NavButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: 'primary' | 'ghost' | 'danger'
 }
 
-export function NavButton({ variant = 'primary', children, disabled, ...props }: NavButtonProps) {
-  if (variant === 'ghost') {
-    return (
-      <button
-        disabled={disabled}
-        className="cursor-pointer rounded-xl border border-transparent px-5 py-2.5 font-mono text-xs font-semibold text-zinc-400 transition-all hover:border-white/10 hover:bg-white/5 hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
-        {...props}
-      >
-        {children}
-      </button>
-    )
+export function NavButton({ variant = 'primary', children, className = '', ...props }: NavButtonProps) {
+  const base =
+    'inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-35'
+  const styles = {
+    primary: 'btn-primary',
+    ghost: 'text-zinc-400 hover:bg-white/[0.06] hover:text-white',
+    danger: 'text-red-300 ring-1 ring-red-400/30 hover:bg-red-500/10',
   }
-
   return (
-    <button
-      disabled={disabled}
-      className="group relative inline-flex cursor-pointer items-center justify-center overflow-hidden rounded-xl bg-gradient-to-r from-fuchsia-600 via-purple-600 to-indigo-600 px-6 py-2.5 font-mono text-xs font-bold uppercase tracking-wider text-white shadow-lg shadow-purple-950/50 transition-all duration-300 hover:scale-[1.02] hover:shadow-fuchsia-500/25 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:scale-100"
-      {...props}
-    >
-      <span className="relative z-10 flex items-center gap-2">{children}</span>
-      <div className="absolute inset-0 z-0 bg-white/20 opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
+    <button type="button" className={`${base} ${styles[variant]} ${className}`} {...props}>
+      {children}
     </button>
   )
 }

@@ -10,10 +10,10 @@ export function NumField(props: {
 }) {
   return (
     <label className="flex flex-col gap-1.5">
-      <span className="font-mono text-xs font-semibold text-zinc-400">{props.label}</span>
+      <span className="label">{props.label}</span>
       <input
         type="number"
-        className="w-full rounded-xl border border-white/10 bg-black/50 px-3.5 py-2.5 font-mono text-xs text-white outline-none transition-all hover:border-white/20 focus:border-fuchsia-500 focus:bg-black focus:ring-1 focus:ring-fuchsia-500"
+        className="w-full rounded-lg bg-ink px-3 py-2 font-mono text-sm text-white tabular-nums ring-1 ring-white/10 outline-none transition hover:ring-white/20 focus:ring-2 focus:ring-blue"
         step={props.step}
         min={props.min}
         max={props.max}
@@ -29,23 +29,23 @@ export function NumField(props: {
 
 export function Spinner() {
   return (
-    <span className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/20 border-t-fuchsia-400" />
+    <span
+      role="status"
+      aria-label="Working"
+      className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/25 border-t-white"
+    />
   )
 }
 
 export function Badge(props: { children: ReactNode; tone?: 'neutral' | 'error' | 'warn' | 'ok' }) {
   const tones = {
-    neutral: 'border-white/10 bg-white/5 text-zinc-400',
-    error: 'border-red-500/30 bg-red-500/10 text-red-400',
-    warn: 'border-amber-500/30 bg-amber-500/10 text-amber-300',
-    ok: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400',
+    neutral: 'bg-white/[0.06] text-zinc-300 ring-white/10',
+    error: 'bg-red-500/10 text-red-300 ring-red-400/30',
+    warn: 'bg-amber-500/10 text-amber-200 ring-amber-400/30',
+    ok: 'bg-emerald-500/10 text-emerald-300 ring-emerald-400/30',
   }
   return (
-    <span
-      className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider ${
-        tones[props.tone ?? 'neutral']
-      }`}
-    >
+    <span className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-medium ring-1 ${tones[props.tone ?? 'neutral']}`}>
       {props.children}
     </span>
   )

@@ -110,3 +110,55 @@ export async function getRenderJob(jobId: string): Promise<RenderJob> {
 export function renderDownloadUrl(jobId: string): string {
   return `${API_BASE}/api/render/${jobId}/download`
 }
+
+// ── footage from YouTube ──────────────────────────────────────────────────
+
+export async function fetchYouTube(url: string): Promise<AssetRef> {
+  const { data } = await http.post('/api/footage/youtube', { url }, { timeout: 15 * 60_000 })
+  return data as AssetRef
+}
+
+// ── fonts ─────────────────────────────────────────────────────────────────
+
+export interface InstalledFont {
+  family: string
+  source: 'bundled' | 'online' | 'user'
+  file: string
+  url: string
+}
+
+export interface CatalogFont {
+  id: string
+  family: string
+  category: string
+  weights: number[]
+}
+
+export async function listFonts(): Promise<InstalledFont[]> {
+  const { data } = await http.get('/api/fonts')
+  return data as InstalledFont[]
+}
+
+export async function searchFonts(q: string, category = ''): Promise<CatalogFont[]> {
+  const { data } = await http.get('/api/fonts/catalog', { params: { q, category, limit: 40 } })
+  return data as CatalogFont[]
+}
+
+export async function installFont(id: string): Promise<InstalledFont> {
+  const { data } = await http.post(`/api/fonts/install/${encodeURIComponent(id)}`)
+  return data as InstalledFont
+}
+
+export async function uploadFont(file: File): Promise<InstalledFont> {
+  const form = new FormData()
+  form.append('file', file)
+  const { data } = await http.post('/api/fonts/upload', form)
+  return data as InstalledFont
+}
+
+/** Human-readable message from an axios/HTTP error (FastAPI `detail`). */
+export function errorText(err: unknown): string {
+  const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail
+  if (typeof detail === 'string') return detail
+  return err instanceof Error ? err.message : 'Something went wrong'
+}

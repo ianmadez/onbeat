@@ -3,23 +3,27 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAudioAnalysis } from '../../hooks/useAudioAnalysis'
 import { useRenderJob } from '../../hooks/useRenderJob'
 import { useTimeline } from '../../hooks/useTimeline'
-import { listFootage, listTemplates, uploadFootage } from '../../services/api'
-import type { AssetRef, TemplateInfo, WordOut } from '../../types/timeline'
+import { fetchYouTube, listFootage, listTemplates, uploadFootage } from '../../services/api'
+import type { AssetRef, LyricPreset, TemplateInfo, WordOut } from '../../types/timeline'
 import { AudioTrimmer, type Snippet } from '../AudioTrimmer/AudioTrimmer'
 import { FootageInput } from '../FootageInput/FootageInput'
 import { LyricEditor } from '../LyricEditor/LyricEditor'
 import { PresetPicker } from '../PresetPicker/PresetPicker'
 import { RenderExport } from '../RenderExport/RenderExport'
 import { ShaderBackdrop } from '../Common/ShaderBackdrop'
+import { LyricPreview } from '../Lyric/LyricPreview'
+import { PRESETS } from '../Lyric/presets'
 import { NavButton, StepShell } from './StepShell'
 
 const STEPS = [
-    { id: 1, label: 'Audio Snippet', desc: 'Analyze the song' },
-    { id: 2, label: 'Footage Input', desc: 'Pick clips' },
-    { id: 3, label: 'Template Select', desc: 'Choose a template' },
-    { id: 4, label: 'Lyric & Beat Edit', desc: 'Fine-tune timings' },
-    { id: 5, label: 'Render & Export', desc: 'Compile the video' },
+    { id: 1, label: 'Song', desc: 'Drop your track, pick the part' },
+    { id: 2, label: 'Footage', desc: 'Your clips or a YouTube link' },
+    { id: 3, label: 'Style', desc: 'Lyric look and font' },
+    { id: 4, label: 'Lyrics', desc: 'Fix any word or beat' },
+    { id: 5, label: 'Export', desc: 'Make the video' },
 ]
+
+const KOFI = 'https://ko-fi.com/ianmadezoss'
 
 const round2 = (value: number): number => Math.round(value * 100) / 100
 
@@ -118,16 +122,7 @@ export function OnbeatWizard() {
     }
 
     const handleFetchYouTube = async (url: string) => {
-        const res = await fetch('http://127.0.0.1:8000/api/footage/youtube', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ url }),
-        })
-        if (!res.ok) {
-            const errData = await res.json().catch(() => ({}))
-            throw new Error(errData.detail || `Download failed with HTTP ${res.status}`)
-        }
-        const asset = (await res.json()) as AssetRef
+        const asset = await fetchYouTube(url)
         await refreshFootage()
         setSelected((prev) => (prev.includes(asset.id) ? prev : [...prev, asset.id]))
     }
@@ -164,88 +159,98 @@ export function OnbeatWizard() {
         </>
     )
 
+    const previewFont = String(templateParams['font_family'] || 'Arial')
+    const previewPreset = (templateParams['lyric_preset'] as LyricPreset | undefined) ?? 'accent-build'
+    const previewWords = wordsDisp.map((w) => w.text)
+    const presetName = PRESETS.find((p) => p.id === previewPreset)?.name ?? ''
+
     return (
         <ShaderBackdrop activeStep={step} isBusy={isBusy}>
-            {/* Header */}
-            <header className="mb-8 flex flex-col gap-4 border-b border-white/10 pb-6 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                    <div className="flex items-center gap-2.5">
-                        <span className="h-3 w-3 rounded-full bg-fuchsia-500" />
-                        <h1 className="font-display text-2xl font-black tracking-tight text-white sm:text-3xl">
-                            Onbeat
-                        </h1>
-                    </div>
-                    <p className="mt-1 text-xs text-zinc-400 font-mono">
-                        Beat-synced lyric video editor
-                    </p>
-                </div>
+            <header className="mb-8 flex flex-wrap items-center justify-between gap-4">
+                <a href="/" className="flex items-center gap-3" aria-label="Onbeat home">
+                    <span aria-hidden className="flex h-9 w-9 items-center justify-center rounded-lg bg-white">
+                        <span className="h-2.5 w-2.5 rounded-full bg-ink" style={{ animation: isBusy ? 'beat 0.5s ease-out infinite' : undefined }} />
+                    </span>
+                    <span className="font-display text-2xl font-semibold tracking-tight text-white">onbeat</span>
+                </a>
 
-                {/* Quick stats */}
-                {analysis && (
-                    <div className="flex items-center gap-4 rounded-xl border border-white/10 bg-white/5 px-4 py-2 font-mono text-xs text-zinc-300 backdrop-blur-md">
-                        <div>
-                            <span className="text-zinc-500">Tempo:</span>{' '}
-                            <span className="font-bold text-fuchsia-400">
-                                {analysis.bpm ? `${Math.round(analysis.bpm)} BPM` : '—'}
-                            </span>
-                            <div className="h-3 w-px bg-white/10" />
-                            <div>
-                                <span className="text-zinc-500">Beats:</span>{' '}
-                                <span className="font-bold text-cyan-400">{beatsAbs.length}</span>
+                <div className="flex items-center gap-3">
+                    {analysis && (
+                        <dl className="hidden items-center gap-5 rounded-xl bg-white/[0.04] px-4 py-2 text-sm ring-1 ring-white/10 sm:flex">
+                            <div className="flex items-baseline gap-1.5">
+                                <dt className="text-zinc-500">Tempo</dt>
+                                <dd className="font-mono tabular-nums text-white">
+                                    {analysis.bpm ? Math.round(analysis.bpm) : '–'}
+                                    <span className="text-zinc-500"> bpm</span>
+                                </dd>
                             </div>
-                            <div className="h-3 w-px bg-white/10" />
-                            <div>
-                                <span className="text-zinc-500">Snippet:</span>{' '}
-                                <span className="font-bold text-emerald-400">{snippet.duration}s</span>
+                            <div className="flex items-baseline gap-1.5">
+                                <dt className="text-zinc-500">Beats</dt>
+                                <dd className="font-mono tabular-nums text-white">{beatsDisp.length}</dd>
                             </div>
-                        </div>
-                    </div>
-                )}
+                            <div className="flex items-baseline gap-1.5">
+                                <dt className="text-zinc-500">Length</dt>
+                                <dd className="font-mono tabular-nums text-white">{snippet.duration}s</dd>
+                            </div>
+                        </dl>
+                    )}
+                    <a
+                        href={KOFI}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="rounded-xl px-3 py-2 text-sm text-zinc-300 ring-1 ring-white/15 transition hover:text-white hover:ring-white/35"
+                    >
+                        Support on Ko-fi
+                    </a>
+                </div>
             </header>
 
-            {/* Step navigation */}
-            <nav aria-label="Progress" className="mb-8 grid grid-cols-2 gap-2 sm:grid-cols-5">
-                {STEPS.map((s) => {
-                    const active = s.id === step
-                    const complete = s.id < step
-                    return (
-                        <button
-                            key={s.id}
-                            onClick={() => (complete ? setStep(s.id) : null)}
-                            disabled={!complete && !active}
-                            className={`flex flex-col gap-1.5 rounded-xl border p-3 text-left transition-all duration-300 ${active
-                                ? 'border-fuchsia-500/60 bg-fuchsia-500/10 shadow-[0_0_20px_rgba(217,70,239,0.15)]'
-                                : complete
-                                    ? 'cursor-pointer border-white/10 bg-white/5 hover:border-white/20'
-                                    : 'cursor-not-allowed border-white/5 bg-transparent opacity-40'
-                                }`}
-                        >
-                            <div className="flex items-center justify-between">
-                                <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-zinc-500">
-                                    Step {s.id}
-                                </span>
-                                {complete && <span className="font-mono text-[10px] text-fuchsia-400">✓</span>}
-                            </div>
-                            <span
-                                className={`font-display text-sm font-bold tracking-tight ${active ? 'text-white' : complete ? 'text-zinc-300' : 'text-zinc-500'
-                                    }`}
-                            >
-                                {s.label}
-                            </span>
-                            <span className="text-[10px] text-zinc-500 font-mono hidden sm:inline-block">
-                                {s.desc}
-                            </span>
-                        </button>
-                    )
-                })}
-            </nav>
+            <div className="grid flex-1 gap-6 lg:grid-cols-[200px_minmax(0,1fr)] xl:grid-cols-[200px_minmax(0,1fr)_300px]">
+                {/* Tracklist */}
+                <nav aria-label="Steps" className="lg:sticky lg:top-8 lg:self-start">
+                    <ol className="flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:gap-0 lg:overflow-visible">
+                        {STEPS.map((s) => {
+                            const active = s.id === step
+                            const complete = s.id < step
+                            const reachable = complete || active
+                            return (
+                                <li key={s.id} className="shrink-0">
+                                    <button
+                                        type="button"
+                                        onClick={() => reachable && setStep(s.id)}
+                                        disabled={!reachable}
+                                        aria-current={active ? 'step' : undefined}
+                                        className={`flex w-full items-baseline gap-3 rounded-lg px-3 py-2.5 text-left transition lg:rounded-none lg:border-l-2 lg:px-4 ${
+                                            active
+                                                ? 'bg-white/[0.06] lg:border-blue lg:bg-transparent'
+                                                : complete
+                                                  ? 'hover:bg-white/[0.04] lg:border-white/15'
+                                                  : 'opacity-40 lg:border-white/5'
+                                        }`}
+                                    >
+                                        <span className={`font-mono text-xs tabular-nums ${active ? 'text-blue-2' : 'text-zinc-500'}`}>
+                                            {complete ? '✓' : String(s.id).padStart(2, '0')}
+                                        </span>
+                                        <span>
+                                            <span className={`block font-display text-lg leading-tight ${active ? 'text-white' : 'text-zinc-300'}`}>
+                                                {s.label}
+                                            </span>
+                                            <span className="hidden text-xs text-zinc-500 lg:block">{s.desc}</span>
+                                        </span>
+                                    </button>
+                                </li>
+                            )
+                        })}
+                    </ol>
+                </nav>
 
+                <main className="min-w-0">
             {/* Steps */}
             {step === 1 && (
                 <StepShell
                     step={1}
-                    title="Audio Snippet"
-                    subtitle="Upload a song, separate the vocals, transcribe the words, and track the beat grid."
+                    title="Your song"
+                    subtitle="Drop in your track and pick the part you want. Onbeat finds the beat and writes out your lyrics."
                     badge={audio.state.stage !== 'idle' && audio.state.stage !== 'done' ? 'Processing' : undefined}
                     footer={footer}
                 >
@@ -263,8 +268,8 @@ export function OnbeatWizard() {
             {step === 2 && (
                 <StepShell
                     step={2}
-                    title="Footage Input"
-                    subtitle="Pick the clips that will be cut on the beat grid."
+                    title="Footage"
+                    subtitle="Paste a YouTube link or upload clips. They get cut on the beat of your song."
                     badge={selected.length > 0 ? `${selected.length} clips selected` : undefined}
                     footer={footer}
                 >
@@ -286,12 +291,14 @@ export function OnbeatWizard() {
             {step === 3 && (
                 <StepShell
                     step={3}
-                    title="Template Select"
-                    subtitle="Choose how the beat grid, footage and lyrics are composed into a timeline."
-                    badge={templateName}
+                    title="Style"
+                    subtitle="Pick how your lyrics look and move, the font, and how the clips are cut."
+                    badge={presetName ? `${presetName} · ${previewFont}` : undefined}
                     footer={footer}
                 >
                     <PresetPicker
+                        words={previewWords}
+                        bpm={analysis?.bpm}
                         templates={templates}
                         loading={templates.length === 0}
                         value={templateName}
@@ -305,8 +312,8 @@ export function OnbeatWizard() {
             {step === 4 && (
                 <StepShell
                     step={4}
-                    title="Lyric & Beat Editing"
-                    subtitle="Adjust word timings and beat positions. Corrections are fed straight into the render."
+                    title="Lyrics"
+                    subtitle="Fix any word the transcription got wrong, or nudge a beat. Changes go straight into the video."
                     badge={wordsDisp.length > 0 ? `${wordsDisp.length} words` : undefined}
                     footer={footer}
                 >
@@ -323,8 +330,8 @@ export function OnbeatWizard() {
             {step === 5 && (
                 <StepShell
                     step={5}
-                    title="Render & Export"
-                    subtitle="Generate the timeline, review validation, then compile the video with FFmpeg."
+                    title="Export"
+                    subtitle="Build the edit, check it, then make the MP4."
                     badge={renderJob.job?.status ? renderJob.job.status : 'Ready'}
                     footer={footer}
                 >
@@ -347,6 +354,29 @@ export function OnbeatWizard() {
                     />
                 </StepShell>
             )}
+                </main>
+
+                {/* Monitor: always shows the chosen look, with real lyrics once transcribed */}
+                <aside aria-label="Live preview" className="hidden xl:block">
+                    <div className="sticky top-8 space-y-3">
+                        <div className="rounded-[22px] bg-black p-2 shadow-[0_30px_60px_-30px_rgba(0,0,0,0.9)] ring-1 ring-white/15">
+                            <LyricPreview preset={previewPreset} fontFamily={previewFont} words={previewWords} bpm={analysis?.bpm} className="rounded-2xl" />
+                        </div>
+                        <div className="flex items-center justify-between px-1 text-xs text-zinc-500">
+                            <span>
+                                <span className="text-zinc-300">{presetName}</span> ·{' '}
+                                <span style={{ fontFamily: `"${previewFont}"` }}>{previewFont}</span>
+                            </span>
+                            <span>9:16</span>
+                        </div>
+                        <p className="px-1 text-xs leading-relaxed text-zinc-500">
+                            {previewWords.length
+                                ? 'Your lyrics, your font. The export adds your footage and cuts on the beat.'
+                                : 'Sample lyrics until your song is analysed.'}
+                        </p>
+                    </div>
+                </aside>
+            </div>
         </ShaderBackdrop>
     )
 }

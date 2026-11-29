@@ -7,32 +7,28 @@ interface ShaderBackdropProps {
 }
 
 /**
- * Ambient page backdrop.
- *
- * Replaces the WebGL paper-shader backdrop, which imported the missing
- * `@paper-design/shaders-react` package and broke the build (black screen).
- * This version is dependency-free CSS — a slowly drifting gradient — so the
- * page always renders and stays lightweight.
+ * Page stage: flat ink with fine film grain and a faint beat-grid of vertical
+ * rules (the app is about cutting on the beat). No drifting gradients.
+ * While work runs, a thin blue bar sweeps the top edge.
  */
-export function ShaderBackdrop({ activeStep, isBusy = false, children }: ShaderBackdropProps) {
-  // Per-step accent used for the animated glow.
-  const accents = ['#a855f7', '#06b6d4', '#f43f5e', '#10b981', '#d946ef']
-  const accent = accents[activeStep - 1] ?? accents[0]!
-
+export function ShaderBackdrop({ isBusy = false, children }: ShaderBackdropProps) {
   return (
-    <div className="relative min-h-screen w-full overflow-x-hidden bg-zinc-950 text-zinc-100">
+    <div className="grain relative min-h-screen w-full overflow-x-hidden bg-ink text-paper">
       <div
-        className="pointer-events-none fixed inset-0 opacity-50 mix-blend-screen"
+        aria-hidden
+        className="pointer-events-none fixed inset-0 opacity-[0.35]"
         style={{
-          background: `radial-gradient(55% 70% at 50% -10%, ${accent}59, transparent 70%)`,
+          backgroundImage:
+            'repeating-linear-gradient(90deg, rgba(255,255,255,0.035) 0 1px, transparent 1px 96px)',
+          maskImage: 'linear-gradient(to bottom, black, transparent 70%)',
         }}
       />
-      <div
-        className={`ambient-glow pointer-events-none fixed inset-0 opacity-40 mix-blend-screen ${
-          isBusy ? 'ambient-fast' : ''
-        }`}
-      />
-      <div className="relative z-10 mx-auto flex min-h-screen max-w-6xl flex-col px-4 py-6 sm:px-8 sm:py-10">
+      {isBusy && (
+        <div aria-hidden className="fixed inset-x-0 top-0 z-40 h-0.5 overflow-hidden bg-white/5">
+          <div className="h-full w-1/3 bg-gradient-to-r from-blue to-blue-2" style={{ animation: 'busy-sweep 1.1s ease-in-out infinite' }} />
+        </div>
+      )}
+      <div className="relative z-10 mx-auto flex min-h-screen max-w-[1320px] flex-col px-4 py-6 sm:px-8 sm:py-8">
         {children}
       </div>
     </div>
