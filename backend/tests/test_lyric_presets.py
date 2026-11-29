@@ -146,20 +146,41 @@ def test_libass_renders_preset(tmp_path, preset):
 from app.services.compiler.filter_builder import (  # noqa: E402
     PUNCH_BEAT,
     PUNCH_CUT,
-    beat_punch_filter,
+    punch_filter,
+    punch_hits,
 )
 
 
-def test_punch_filter_cuts_hit_harder_than_beats():
-    chain = beat_punch_filter([0.5, 1.0, 1.5], cuts=[1.02], width=W, height=H, total=3.0)
-    assert chain is not None and chain.endswith(f"crop={W}:{H}")
-    assert f"{PUNCH_CUT:g}*between(t,1.000" in chain  # cut snapped onto the beat
-    assert f"{PUNCH_BEAT:g}*between(t,0.500" in chain
-    assert chain.count("between(") == 3
+def test_punch_hits_are_clip_local_and_cut_merges_nearby_beat():
+    # clip runs 2.0..4.0 on the timeline, stream padded 0.25 s before it
+    hits = punch_hits([1.5, 2.02, 2.5, 3.0, 4.0], 2.0, 4.0, head_pad=0.25, cut_in=True)
+    assert hits == [(0.25, PUNCH_CUT), (0.75, PUNCH_BEAT), (1.25, PUNCH_BEAT)]
+
+
+def test_punch_hits_crossfade_has_no_cut_hit():
+    assert punch_hits([2.5], 2.0, 4.0, head_pad=0.25, cut_in=False) == [(0.75, PUNCH_BEAT)]
+
+
+def test_punch_filter_keeps_frame_size_fixed():
+    chain = punch_filter([(0.25, PUNCH_CUT), (0.75, PUNCH_BEAT)], W, H, 30)
+    assert chain is not None and chain.startswith("zoompan=") and f"s={W}x{H}" in chain
+    assert "eval=frame" not in chain  # per-frame resizing crashed ffmpeg
+    assert chain.count("between(") == 2
 
 
 def test_punch_filter_none_without_hits():
-    assert beat_punch_filter([], [], W, H, 3.0) is None
+    assert punch_filter([], W, H, 30) is None
+
+
+def test_long_graph_moves_to_file(tmp_path):
+    from app.services.renderer.engine import graph_from_file
+
+    cmd = ["ffmpeg", "-i", "a.mp4", "-filter_complex", "x" * 9000, "-map", "[v]", "out.mp4"]
+    out = graph_from_file(cmd, "x" * 9000, tmp_path, "ffmpeg")
+    assert "x" * 9000 not in out and (tmp_path / "graph.txt").read_text() == "x" * 9000
+    assert out[out.index(str(tmp_path / "graph.txt")) - 1] in ("-/filter_complex", "-filter_complex_script")
+    short = ["ffmpeg", "-filter_complex", "null", "o.mp4"]
+    assert graph_from_file(short, "null", tmp_path, "ffmpeg") == short
 
 
 def test_lyric_kicks_land_on_beats():

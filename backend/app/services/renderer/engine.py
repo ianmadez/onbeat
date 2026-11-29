@@ -14,6 +14,7 @@ import re
 import subprocess
 import uuid
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 
 from ...core.config import get_settings
@@ -88,6 +89,36 @@ def probe_source_durations(timeline: Timeline, scene: Scene) -> dict[str, float]
     return durations
 
 
+#: Windows caps a command line at 32,767 chars; long songs (many clips and
+#: beats) exceed it, so the filter graph goes in a file well before that.
+GRAPH_INLINE_LIMIT = 8000
+
+
+@lru_cache(maxsize=4)
+def ffmpeg_major(ffmpeg: str) -> int:
+    try:
+        out = subprocess.run([ffmpeg, "-version"], capture_output=True, text=True, timeout=15).stdout
+        m = re.search(r"ffmpeg version n?(\d+)", out)
+        return int(m.group(1)) if m else 0
+    except (OSError, subprocess.TimeoutExpired):
+        return 0
+
+
+def graph_from_file(cmd: list[str], graph: str, workdir: Path, ffmpeg: str) -> list[str]:
+    """Move a long ``-filter_complex`` into a file next to the render.
+
+    ffmpeg 7+ reads it with ``-/filter_complex <file>``; older builds with
+    ``-filter_complex_script``.
+    """
+    if len(" ".join(cmd)) <= GRAPH_INLINE_LIMIT or "-filter_complex" not in cmd:
+        return cmd
+    path = workdir / "graph.txt"
+    path.write_text(graph, encoding="utf-8")
+    i = cmd.index("-filter_complex")
+    flag = "-/filter_complex" if ffmpeg_major(ffmpeg) >= 7 else "-filter_complex_script"
+    return cmd[:i] + [flag, str(path)] + cmd[i + 2 :]
+
+
 @dataclass
 class RenderPlan:
     cmd: list[str]
@@ -136,8 +167,9 @@ def plan_render(
         quality=quality,
         fonts_dir=render_fonts_dir(workdir),
     )
+    cmd = graph_from_file(result.cmd, result.filter_complex, workdir, settings.ffmpeg_bin)
     return RenderPlan(
-        cmd=result.cmd,
+        cmd=cmd,
         ass_path=ass_path,
         output_path=output_path,
         duration=result.duration,

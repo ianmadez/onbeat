@@ -33,42 +33,51 @@ from .transitions import xfade_name
 PUNCH_CUT = 0.09
 PUNCH_BEAT = 0.035
 PUNCH_DECAY = 0.18
-#: Keep the ffmpeg expression bounded on long renders.
-PUNCH_MAX_HITS = 240
+#: Upper bound on hits in one clip's expression (a 30 s clip at 200 BPM).
+PUNCH_MAX_HITS = 100
 
 
-def beat_punch_filter(
-    beats: list[float],
-    cuts: list[float],
-    width: int,
-    height: int,
-    total: float,
-) -> str | None:
-    """A per-frame zoom that kicks on each beat and decays (``scale`` + ``crop``).
+def punch_hits(
+    beats: list[float], clip_start: float, clip_end: float, head_pad: float, cut_in: bool
+) -> list[tuple[float, float]]:
+    """Beats inside one clip, as (local time, strength) for that clip's stream.
 
-    Each hit adds ``amp * (1 - (t - b) / decay)`` for ``t`` in ``[b, b + decay]``.
-    A cut within 60 ms of a beat counts as a cut (strong) hit. Returns ``None``
-    when there is nothing to hit.
+    The clip's stream starts ``head_pad`` before ``clip_start`` (transition
+    padding). A hard cut into the clip punches at its first frame; a beat within
+    60 ms of the cut is merged into that cut hit.
     """
+    origin = clip_start - head_pad
     hits: dict[float, float] = {}
+    if cut_in:
+        hits[round(head_pad, 3)] = PUNCH_CUT
     for b in beats:
-        if 0.0 <= b < total:
-            hits[round(b, 3)] = PUNCH_BEAT
-    for c in cuts:
-        if 0.0 < c < total:
-            near = [b for b in hits if abs(b - c) <= 0.06]
-            key = near[0] if near else round(c, 3)
-            hits[key] = PUNCH_CUT
+        if clip_start - 1e-6 <= b < clip_end:
+            local = round(b - origin, 3)
+            if cut_in and abs(local - head_pad) <= 0.06:
+                continue
+            hits[local] = PUNCH_BEAT
+    return sorted(hits.items())[:PUNCH_MAX_HITS]
+
+
+def punch_filter(hits: list[tuple[float, float]], width: int, height: int, fps: int) -> str | None:
+    """Zoom that kicks on each hit and decays, at a fixed output size.
+
+    ``zoompan`` keeps every frame exactly ``width``x``height`` (resizing frames
+    per frame corrupts filters downstream), and the expression only covers this
+    clip's hits, so it stays small however long the song is. Time is the
+    clip-local frame index ``in`` over ``fps``.
+    """
     if not hits:
         return None
+    t = f"(in/{fps})"
     terms = [
-        f"{amp:g}*between(t,{b:.3f},{b + PUNCH_DECAY:.3f})*(1-(t-{b:.3f})/{PUNCH_DECAY:g})"
-        for b, amp in sorted(hits.items())[:PUNCH_MAX_HITS]
+        f"{amp:g}*between({t},{b:.3f},{b + PUNCH_DECAY:.3f})*(1-({t}-{b:.3f})/{PUNCH_DECAY:g})"
+        for b, amp in hits
     ]
     zoom = "1+" + "+".join(terms)
     return (
-        f"scale=w='trunc({width}*({zoom})/2)*2':h=-2:eval=frame,"
-        f"crop={width}:{height}"
+        f"zoompan=z='{zoom}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'"
+        f":d=1:s={width}x{height}:fps={fps}"
     )
 
 #: Diffusion's ``DEFAULT_DURATION_FRAMES`` = 16 * 30 @ 30 fps.
@@ -180,6 +189,7 @@ def _clip_chain(
     fps: int,
     head_pad: float,
     tail_pad: float,
+    punch: str | None = None,
 ) -> str:
     parts = [
         f"scale={width}:{height}:force_original_aspect_ratio=increase",
@@ -192,7 +202,10 @@ def _clip_chain(
             f"tpad=start_mode=clone:start_duration={head_pad:.3f}"
             f":stop_mode=clone:stop_duration={tail_pad:.3f}"
         )
-    parts.append("setpts=PTS-STARTPTS")
+    if punch:
+        parts.append(punch)
+    # one timebase for every clip: concat + xfade mixes fail on mismatched tbs
+    parts.append("setpts=PTS-STARTPTS,settb=AVTB")
     return ",".join(parts)
 
 
@@ -269,20 +282,25 @@ def build_ffmpeg_command(
     graph = FilterGraph()
     clip_outs: list[str] = []
     n = len(spans)
+    cumulative = [durations[0]]
+    for i in range(1, n):
+        cumulative.append(cumulative[-1] + durations[i])
+
     for i, span in enumerate(spans):
         transition = spans[i - 1].clip.transition if i > 0 else None
         head_pad = (transition.duration / 2.0) if transition else 0.0
         outgoing = span.clip.transition
         tail_pad = ((outgoing.duration / 2.0) if outgoing else 0.0) + holds[i]
-        chain = _clip_chain(width, height, fps, head_pad, tail_pad)
+        # Beat punch per clip (footage only, so lyrics stay steady): the song's
+        # beats inside this clip, plus a harder hit on a hard cut into it.
+        clip_start = cumulative[i - 1] if i > 0 else 0.0
+        hard_cut_in = i > 0 and not (transition is not None and transition.duration > 1e-6)
+        hits = punch_hits(timeline.beats, clip_start, cumulative[i], head_pad, hard_cut_in)
+        chain = _clip_chain(width, height, fps, head_pad, tail_pad, punch_filter(hits, width, height, fps))
         clip_outs.append(graph.add(chain, [f"[{i}:v]"]))
 
     # ── chain (xfade for transitions, concat for hard cuts) ────────────────
     current = clip_outs[0]
-    acc_duration = durations[0]
-    cumulative = [durations[0]]
-    for i in range(1, n):
-        cumulative.append(cumulative[-1] + durations[i])
 
     for i in range(1, n):
         left, right = spans[i - 1], spans[i]
@@ -301,13 +319,6 @@ def build_ffmpeg_command(
             current = graph.add(chain, [current, clip_outs[i]])
 
     total = cumulative[-1]
-
-    # ── beat punch: footage zooms in on the song's beats, harder on cuts ───
-    # Applied before the lyrics overlay so text stays rock steady.
-    cut_times = [cumulative[i - 1] for i in range(1, n)]
-    punch = beat_punch_filter(timeline.beats, cut_times, width, height, total)
-    if punch:
-        current = graph.add(punch, [current])
 
     # ── ASS overlay ────────────────────────────────────────────────────────
     fonts_dir = fonts_dir or Path(__file__).resolve().parents[2] / "assets" / "fonts"
