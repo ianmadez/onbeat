@@ -2,7 +2,7 @@
 
 Status board. Every item links to the doc that holds its details. Newest decisions are in [docs/decisions.md](docs/decisions.md).
 
-**Now:** Ian's visual walk of the new UI (`start.bat`), then the landing page ([docs/hosting.md](docs/hosting.md)).
+**Now:** Ian's visual walk of the app and https://getonbeat.vercel.app, then the one-click Windows zip (Phase 2) so the download button can go live.
 
 ## Phase 0: Foundations (done)
 - [x] README, CLAUDE.md, roadmap and docs (2026-11-30)
@@ -28,9 +28,10 @@ Status board. Every item links to the doc that holds its details. Newest decisio
 - [ ] Bundled ffmpeg, GPU auto-detect
 
 ## Phase 3: Public launch
-- [ ] Landing and download page: a static `site/` in the same design language, deployed free (Cloudflare Pages or Vercel Hobby). Its download button points at the latest GitHub Release: [docs/hosting.md](docs/hosting.md)
+- [x] Landing page live at https://getonbeat.vercel.app (2026-11-30): Reels-style demo cycling all five styles at 145 BPM: [docs/hosting.md](docs/hosting.md)
+- [x] Public repo https://github.com/ianmadez/onbeat (bundled fonts swapped to redistributable OFL/Apache ones first)
 - [ ] License chosen (MIT likely)
-- [ ] Public GitHub repo and first tagged release `v0.1.0` (the download button needs this)
+- [ ] First tagged release `v0.1.0` with `Onbeat.zip`, then flip `DOWNLOAD_READY`
 
 ## Later
 - Multi-scene exports (render currently uses `scenes[0]` only)

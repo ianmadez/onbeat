@@ -10,7 +10,7 @@ Drop in a track and some footage. Onbeat finds the beat, transcribes your lyrics
 
 ## Get it (Windows)
 
-1. Download the latest **Onbeat.zip** from the [download page](#) *(link goes live with the first release)*.
+1. Download the latest **Onbeat.zip** from [getonbeat.vercel.app](https://getonbeat.vercel.app) *(the one-click zip lands with v0.1; until then, run from source below)*.
 2. Unzip it anywhere, for example your Desktop.
 3. Double-click **`Start Onbeat.bat`**.
 

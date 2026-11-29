@@ -1,9 +1,0 @@
-# Only the landing site (site/) and the shared frontend sources are needed.
-backend/
-storage/
-docs/
-**/node_modules
-frontend/dist
-site/dist
-*.db
-start.bat

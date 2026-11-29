@@ -1,5 +1,12 @@
 # Hosting and distribution (Phase 3)
 
+## Live
+- Landing page: https://getonbeat.vercel.app (Vercel project `onbeat`; `onbeat.vercel.app` belongs to someone else)
+- Repo: https://github.com/ianmadez/onbeat (public)
+- Deploy the landing page: `cd site; npm run build; cd ..; vercel deploy site/dist --prod --yes --project onbeat`
+  (static upload of the built folder. The repo root has the app's frontend and backend, which Vercel would try to deploy as "services".)
+- The download button goes live by flipping `DOWNLOAD_READY` in `site/src/Landing.tsx` once a release has an `Onbeat.zip` asset.
+
 ## The key fact
 Onbeat runs **on the artist's computer** (torch, demucs, whisper, ffmpeg). Running it in the cloud for everyone would mean paying for GPUs per render, which you can't keep free. So "hosting" only means the landing page and the download, and both of those can be $0.
 
