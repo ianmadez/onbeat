@@ -34,3 +34,4 @@ storage/scenepacks/
 
 # Reference contact sheets (third-party stills, local only)
 docs/refs/*.jpg
+.vercel

@@ -17,7 +17,7 @@ const VIOLET = '#9B7BFF'
 const GOLD = '#FFB43C'
 const PASTELS = ['#9FF5D0', '#FFE38A', '#B7A6FF', '#FF9FB0', '#8FD3FF', '#F2F2F2']
 
-const SAMPLE = 'I tried to understand but I’m lacking the bandwidth a rock in a hard place'
+const SAMPLE = 'Turn it up loud we been waiting all night for the drop now the whole city singing it back'
 
 /** Deterministic 0..1 per index, so jitter doesn't shuffle on re-render. */
 const seeded = (i: number) => {

@@ -1,0 +1,178 @@
+import { LyricPreview } from '@app/components/Lyric/LyricPreview'
+import { PRESETS } from '@app/components/Lyric/presets'
+
+import { ReelsDemo } from './ReelsDemo'
+
+const REPO = 'https://github.com/ianmadez/onbeat'
+const KOFI = 'https://ko-fi.com/ianmadezoss'
+/** Flip to true once v0.1.0 ships an Onbeat.zip release asset. */
+const DOWNLOAD_READY = false
+const DOWNLOAD = `${REPO}/releases/latest/download/Onbeat.zip`
+
+const STEPS = [
+  { n: '01', title: 'Download and unzip', body: 'One zip, no installer wizard. Put the folder anywhere, like your Desktop.' },
+  { n: '02', title: 'Double-click Start Onbeat', body: 'The first run fetches what it needs (about 3 GB, once). After that it opens straight to the app.' },
+  { n: '03', title: 'Drop your song, paste a link', body: 'Onbeat finds the beat, writes out your lyrics and cuts your footage to it. Pick a style and export.' },
+]
+
+const FEATURES = [
+  { title: 'Cuts that hit', body: 'Your song’s beats drive the edit. Footage punches in on every beat and harder on every cut.' },
+  { title: 'Words land when you sing them', body: 'Lyrics are transcribed word by word and appear the moment they’re sung. Fix any word in the editor.' },
+  { title: '1,900 fonts, or your own', body: 'Search Google Fonts inside the app or drop in a .ttf. The preview uses the same file as the export.' },
+  { title: 'Private by default', body: 'Everything runs on your computer. Your music never gets uploaded anywhere.' },
+]
+
+const FAQ = [
+  { q: 'Is it really free?', a: 'Yes. No account, no watermark, no subscription. It’s open source. If it helps you, a Ko-fi tip keeps it growing.' },
+  { q: 'What footage can I use?', a: 'Your own clips, or a YouTube link to a video you have the rights to use.' },
+  { q: 'What do I need?', a: 'Windows 10 or 11, 8 GB of RAM and about 6 GB of free space. An NVIDIA GPU makes analysis faster but isn’t required. Mac is on the roadmap.' },
+  { q: 'Which apps is it for?', a: 'It exports vertical 1080×1920 MP4s, ready for Reels, TikTok and Shorts.' },
+]
+
+function PrimaryCta({ className = '' }: { className?: string }) {
+  return DOWNLOAD_READY ? (
+    <a href={DOWNLOAD} className={`btn-primary inline-flex items-center justify-center rounded-xl px-6 py-3 text-base font-semibold ${className}`}>
+      Download for Windows
+    </a>
+  ) : (
+    <a href={REPO} className={`btn-primary inline-flex items-center justify-center rounded-xl px-6 py-3 text-base font-semibold ${className}`}>
+      Get it on GitHub
+    </a>
+  )
+}
+
+export function Landing() {
+  return (
+    <div className="grain relative min-h-screen overflow-x-hidden bg-ink text-paper">
+      {/* faint beat-grid, same as the app */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 opacity-[0.35]"
+        style={{
+          backgroundImage: 'repeating-linear-gradient(90deg, rgba(255,255,255,0.035) 0 1px, transparent 1px 96px)',
+          maskImage: 'linear-gradient(to bottom, black, transparent 60%)',
+        }}
+      />
+
+      <div className="relative mx-auto max-w-6xl px-4 sm:px-8">
+        <header className="flex items-center justify-between py-6">
+          <a href="/" className="flex items-center gap-3" aria-label="Onbeat home">
+            <span aria-hidden className="flex h-9 w-9 items-center justify-center rounded-lg bg-white">
+              <span className="h-2.5 w-2.5 rounded-full bg-ink" style={{ animation: 'beat 0.414s ease-out infinite' }} />
+            </span>
+            <span className="font-display text-2xl font-semibold tracking-tight text-white">onbeat</span>
+          </a>
+          <nav className="flex items-center gap-2 text-sm">
+            <a href={REPO} className="rounded-lg px-3 py-2 text-zinc-300 hover:text-white">GitHub</a>
+            <a href={KOFI} className="rounded-lg px-3 py-2 text-zinc-300 ring-1 ring-white/15 hover:text-white hover:ring-white/35">Support on Ko-fi</a>
+          </nav>
+        </header>
+
+        {/* Hero */}
+        <section className="grid items-center gap-12 pt-10 pb-24 lg:grid-cols-[1.1fr_0.9fr] lg:pt-16">
+          <div className="animate-rise">
+            <p className="label">Free · open source · runs on your computer</p>
+            <h1 className="mt-4 text-5xl leading-[1.02] text-white sm:text-6xl lg:text-7xl">
+              Your lyrics,
+              <br />
+              <span className="text-acid">on the beat.</span>
+            </h1>
+            <p className="mt-6 max-w-lg text-lg leading-relaxed text-zinc-300">
+              Drop in your song and any footage. Onbeat finds the beat, writes out your lyrics and cuts a 9:16 lyric video that hits on every bar. Ready for Reels, TikTok and Shorts.
+            </p>
+            <div className="mt-8 flex flex-wrap items-center gap-3">
+              <PrimaryCta />
+              <a href="#how" className="rounded-xl px-5 py-3 text-base text-zinc-300 ring-1 ring-white/15 hover:text-white hover:ring-white/35">
+                How it works
+              </a>
+            </div>
+            <p className="mt-4 text-sm text-zinc-500">
+              {DOWNLOAD_READY ? 'Windows 10/11 · no account · no watermark' : 'One-click Windows download lands with v0.1. Developers can run it from source today.'}
+            </p>
+          </div>
+          <ReelsDemo />
+        </section>
+
+        {/* How it works */}
+        <section id="how" aria-labelledby="how-h" className="border-t border-white/10 py-20">
+          <h2 id="how-h" className="text-3xl text-white sm:text-4xl">Three steps. No editing skills.</h2>
+          <ol className="mt-10 grid gap-8 md:grid-cols-3">
+            {STEPS.map((s) => (
+              <li key={s.n} className="relative">
+                <span aria-hidden className="numeral-outline font-display text-7xl leading-none font-bold">{s.n}</span>
+                <h3 className="mt-3 text-xl text-white">{s.title}</h3>
+                <p className="mt-2 leading-relaxed text-zinc-400">{s.body}</p>
+              </li>
+            ))}
+          </ol>
+        </section>
+
+        {/* Styles */}
+        <section aria-labelledby="styles-h" className="border-t border-white/10 py-20">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <h2 id="styles-h" className="text-3xl text-white sm:text-4xl">Five looks. Any font.</h2>
+            <p className="max-w-md text-zinc-400">Every style moves with your vocal and works with whatever font you choose.</p>
+          </div>
+          <ul className="mt-10 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+            {PRESETS.map((p) => (
+              <li key={p.id}>
+                <LyricPreview preset={p.id} fontFamily="Outfit" compact className="rounded-xl ring-1 ring-white/10" />
+                <h3 className="mt-3 font-sans text-base font-semibold tracking-normal text-white">{p.name}</h3>
+                <p className="mt-1 text-sm leading-snug text-zinc-500">{p.blurb}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        {/* Features */}
+        <section aria-label="Features" className="grid gap-x-10 gap-y-10 border-t border-white/10 py-20 md:grid-cols-2">
+          {FEATURES.map((f) => (
+            <div key={f.title} className="flex gap-4">
+              <span aria-hidden className="mt-2 h-2 w-2 shrink-0 rounded-full bg-acid" />
+              <div>
+                <h3 className="text-xl text-white">{f.title}</h3>
+                <p className="mt-2 leading-relaxed text-zinc-400">{f.body}</p>
+              </div>
+            </div>
+          ))}
+        </section>
+
+        {/* FAQ */}
+        <section aria-labelledby="faq-h" className="border-t border-white/10 py-20">
+          <h2 id="faq-h" className="text-3xl text-white sm:text-4xl">Questions</h2>
+          <div className="mt-8 divide-y divide-white/10 rounded-2xl bg-ink-2/80 ring-1 ring-white/10">
+            {FAQ.map((f) => (
+              <details key={f.q} className="group px-5 py-4">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-lg text-white">
+                  {f.q}
+                  <span aria-hidden className="text-zinc-500 transition-transform group-open:rotate-45">+</span>
+                </summary>
+                <p className="mt-2 max-w-2xl leading-relaxed text-zinc-400">{f.a}</p>
+              </details>
+            ))}
+          </div>
+        </section>
+
+        {/* Closing CTA */}
+        <section className="border-t border-white/10 py-24 text-center">
+          <h2 className="text-4xl text-white sm:text-5xl">Make the video your song deserves.</h2>
+          <div className="mt-8 flex flex-wrap justify-center gap-3">
+            <PrimaryCta />
+            <a href={KOFI} className="rounded-xl px-5 py-3 text-base text-zinc-300 ring-1 ring-white/15 hover:text-white hover:ring-white/35">
+              Buy me a coffee on Ko-fi
+            </a>
+          </div>
+        </section>
+
+        <footer className="flex flex-wrap items-center justify-between gap-4 border-t border-white/10 py-8 text-sm text-zinc-500">
+          <span>Onbeat · free and open source</span>
+          <span className="flex gap-4">
+            <a href={REPO} className="hover:text-white">Source</a>
+            <a href={`${REPO}/issues`} className="hover:text-white">Report a problem</a>
+            <a href={KOFI} className="hover:text-white">Ko-fi</a>
+          </span>
+        </footer>
+      </div>
+    </div>
+  )
+}

@@ -1,0 +1,5 @@
+/* Same design tokens as the app (tailwind import, theme, grain, buttons). */
+@import "../../frontend/src/index.css";
+
+/* Scan the shared preview components for utility classes too. */
+@source "../../frontend/src/components/Lyric";

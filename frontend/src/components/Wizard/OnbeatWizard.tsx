@@ -13,6 +13,7 @@ import { RenderExport } from '../RenderExport/RenderExport'
 import { ShaderBackdrop } from '../Common/ShaderBackdrop'
 import { LyricPreview } from '../Lyric/LyricPreview'
 import { PRESETS } from '../Lyric/presets'
+import { ReelsFrame } from '../Lyric/ReelsFrame'
 import { NavButton, StepShell } from './StepShell'
 
 const STEPS = [
@@ -360,7 +361,9 @@ export function OnbeatWizard() {
                 <aside aria-label="Live preview" className="hidden xl:block">
                     <div className="sticky top-8 space-y-3">
                         <div className="rounded-[22px] bg-black p-2 shadow-[0_30px_60px_-30px_rgba(0,0,0,0.9)] ring-1 ring-white/15">
-                            <LyricPreview preset={previewPreset} fontFamily={previewFont} words={previewWords} bpm={analysis?.bpm} className="rounded-2xl" />
+                            <ReelsFrame className="rounded-2xl">
+                                <LyricPreview preset={previewPreset} fontFamily={previewFont} words={previewWords} bpm={analysis?.bpm} />
+                            </ReelsFrame>
                         </div>
                         <div className="flex items-center justify-between px-1 text-xs text-zinc-500">
                             <span>
@@ -371,7 +374,7 @@ export function OnbeatWizard() {
                         </div>
                         <p className="px-1 text-xs leading-relaxed text-zinc-500">
                             {previewWords.length
-                                ? 'Your lyrics, your font. The export adds your footage and cuts on the beat.'
+                                ? 'Live preview of what you’re tweaking. The export adds your footage and cuts on the beat. The Reels overlay is only here to show the safe areas.'
                                 : 'Sample lyrics until your song is analysed.'}
                         </p>
                     </div>

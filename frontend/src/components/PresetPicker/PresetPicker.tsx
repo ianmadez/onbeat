@@ -2,6 +2,7 @@ import type { LyricPreset, TemplateInfo, TemplateParam } from '../../types/timel
 import { FontBrowser } from '../Fonts/FontBrowser'
 import { LyricPreview } from '../Lyric/LyricPreview'
 import { LyricStylePicker } from '../Lyric/LyricStylePicker'
+import { ReelsFrame } from '../Lyric/ReelsFrame'
 import { NumField } from '../Wizard/fields'
 
 export interface PresetPickerProps {
@@ -58,7 +59,9 @@ export function PresetPicker(props: PresetPickerProps) {
         <LyricStylePicker value={preset} onChange={(p) => set('lyric_preset', p)} fontFamily={font} words={props.words} />
         {/* Big preview for screens without the side monitor */}
         <div className="mx-auto w-56 lg:hidden">
-          <LyricPreview preset={preset} fontFamily={font} words={props.words} bpm={props.bpm} className="rounded-xl ring-1 ring-white/10" />
+          <ReelsFrame className="rounded-xl ring-1 ring-white/10">
+            <LyricPreview preset={preset} fontFamily={font} words={props.words} bpm={props.bpm} />
+          </ReelsFrame>
         </div>
       </section>
 
