@@ -1,6 +1,7 @@
 import { LyricPreview } from '@app/components/Lyric/LyricPreview'
 import { PRESETS } from '@app/components/Lyric/presets'
 
+import { Developers, Roadmap } from './Roadmap'
 import { ReelsDemo } from './ReelsDemo'
 
 const REPO = 'https://github.com/ianmadez/onbeat'
@@ -25,7 +26,7 @@ const FEATURES = [
 const FAQ = [
   { q: 'Is it really free?', a: 'Yes. No account, no watermark, no subscription. It’s open source. If it helps you, a Ko-fi tip keeps it growing.' },
   { q: 'What footage can I use?', a: 'Your own clips, or a YouTube link to a video you have the rights to use.' },
-  { q: 'What do I need?', a: 'Windows 10 or 11, 8 GB of RAM and about 6 GB of free space. An NVIDIA GPU makes analysis faster but isn’t required. Mac is on the roadmap.' },
+  { q: 'What do I need?', a: 'Windows 10 or 11 and 8 GB of RAM. Setup uses about 2.5 GB of disk without an NVIDIA GPU or about 5 GB with one, plus about 1 GB of AI models on your first song. A GPU makes analysis faster but isn’t required. Mac is on the roadmap.' },
   { q: 'Which apps is it for?', a: 'It exports vertical 1080×1920 MP4s, ready for Reels, TikTok and Shorts.' },
 ]
 
@@ -63,20 +64,27 @@ export function Landing() {
             <span className="font-display text-2xl font-semibold tracking-tight text-white">onbeat</span>
           </a>
           <nav className="flex items-center gap-2 text-sm">
+            <a href="#roadmap" className="hidden rounded-lg px-3 py-2 text-zinc-300 hover:text-white sm:inline">Roadmap</a>
+            <a href="#developers" className="hidden rounded-lg px-3 py-2 text-zinc-300 hover:text-white sm:inline">Developers</a>
             <a href={REPO} className="rounded-lg px-3 py-2 text-zinc-300 hover:text-white">GitHub</a>
             <a href={KOFI} className="rounded-lg px-3 py-2 text-zinc-300 ring-1 ring-white/15 hover:text-white hover:ring-white/35">Support on Ko-fi</a>
           </nav>
         </header>
 
         {/* Hero */}
-        <section className="grid items-center gap-12 pt-10 pb-24 lg:grid-cols-[1.1fr_0.9fr] lg:pt-16">
-          <div className="animate-rise">
+        <section className="grid items-start gap-12 pt-4 pb-24 lg:grid-cols-[1.1fr_0.9fr] lg:pt-6">
+          <div className="animate-rise lg:pt-8">
             <p className="label">Free · open source · runs on your computer</p>
             <h1 className="mt-4 text-5xl leading-[1.02] text-white sm:text-6xl lg:text-7xl">
               Your lyrics,
               <br />
               <span className="bg-gradient-to-r from-blue to-blue-2 bg-clip-text text-transparent">on the beat.</span>
             </h1>
+            <p className="mt-6 max-w-lg border-l-2 border-blue pl-4 text-[15px] leading-relaxed text-zinc-300">
+              I made Onbeat because every lyric-reel maker I found charged around $25 before you could export a thing. That’s a lot when you’re a
+              struggling artist just trying to get heard. So this one’s free, runs on your own computer, and I want it to actually be useful.
+              <span className="mt-1 block text-sm text-zinc-500">Ian, the guy who made it</span>
+            </p>
             <p className="mt-6 max-w-lg text-lg leading-relaxed text-zinc-300">
               Drop in your song and any footage. Onbeat finds the beat, writes out your lyrics and cuts a 9:16 lyric video that hits on every bar. Ready for Reels, TikTok and Shorts.
             </p>
@@ -152,6 +160,9 @@ export function Landing() {
             </div>
           ))}
         </section>
+
+        <Roadmap />
+        <Developers repo={REPO} />
 
         {/* FAQ */}
         <section aria-labelledby="faq-h" className="border-t border-white/10 py-20">

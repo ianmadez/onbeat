@@ -2,7 +2,9 @@ ONBEAT
 ======
 
 1. Double-click "Start Onbeat".
-   The first time it downloads what it needs (1-3 GB, one time only).
+   The first time it sets itself up (one time only). Disk space used:
+   about 2.5 GB without an NVIDIA GPU, about 5 GB with one, plus about
+   1 GB of AI models when you analyse your first song.
    Then Onbeat opens in your browser.
 2. Keep the black window open while you use Onbeat. Close it to quit.
 3. To get the newest version, double-click "Update Onbeat".

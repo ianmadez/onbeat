@@ -56,20 +56,39 @@ if (Test-Health) {
 New-Item -ItemType Directory -Force -Path $Tools, $Runtime, $Storage | Out-Null
 
 try {
+    # Everything below checks for what's already on this PC and only
+    # downloads what's missing.
+
     # ── uv (installs Python and packages, no admin rights needed) ─────────
     $uv = Join-Path $Tools 'uv\uv.exe'
+    $ownUv = $true
     if (-not (Test-Path $uv)) {
-        Say 'First run: getting the installer helper (about 20 MB)...'
-        $zip = Join-Path $env:TEMP 'onbeat-uv.zip'
-        Fetch 'https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip' $zip
-        Expand-Archive $zip (Join-Path $Tools 'uv') -Force
-        Remove-Item $zip -Force
+        $systemUv = Get-Command uv -ErrorAction SilentlyContinue
+        if ($systemUv) {
+            $uv = $systemUv.Source
+            $ownUv = $false
+            Ok 'Found uv on this PC, using it.'
+        } else {
+            Say 'First run: getting the installer helper (about 20 MB)...'
+            $zip = Join-Path $env:TEMP 'onbeat-uv.zip'
+            Fetch 'https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip' $zip
+            Expand-Archive $zip (Join-Path $Tools 'uv') -Force
+            Remove-Item $zip -Force
+        }
     }
 
     # ── ffmpeg (the video engine) ──────────────────────────────────────────
     $ffDir = Join-Path $Tools 'ffmpeg'
     $ffmpeg = Join-Path $ffDir 'ffmpeg.exe'
-    if (-not (Test-Path $ffmpeg)) {
+    $ffprobe = Join-Path $ffDir 'ffprobe.exe'
+    $systemFf = Get-Command ffmpeg -ErrorAction SilentlyContinue
+    $systemFp = Get-Command ffprobe -ErrorAction SilentlyContinue
+    if (-not (Test-Path $ffmpeg) -and $systemFf -and $systemFp) {
+        $ffmpeg = $systemFf.Source
+        $ffprobe = $systemFp.Source
+        $ffDir = Split-Path $ffmpeg -Parent
+        Ok 'Found ffmpeg on this PC, using it.'
+    } elseif (-not (Test-Path $ffmpeg)) {
         Say 'First run: getting the video engine, ffmpeg (about 90 MB)...'
         $zip = Join-Path $env:TEMP 'onbeat-ffmpeg.zip'
         $tmp = Join-Path $env:TEMP 'onbeat-ffmpeg'
@@ -96,14 +115,22 @@ try {
 
     if (-not (Test-Path $py) -or $have -ne $want) {
         $env:UV_PYTHON_INSTALL_DIR = Join-Path $Runtime 'python'
-        $env:UV_CACHE_DIR = Join-Path $Runtime 'cache'
+        # Our own uv gets a private cache we can delete after setup. A uv that
+        # was already on the PC keeps its shared cache, so any packages already
+        # downloaded on this machine are reused instead of downloaded again.
+        if ($ownUv) { $env:UV_CACHE_DIR = Join-Path $Runtime 'cache' }
         $env:UV_LINK_MODE = 'copy'   # OneDrive/Dropbox folders don't support hardlinks
-        Say "Installing Python $PythonVersion..."
+
+        & $uv python find $PythonVersion *> $null
+        if ($LASTEXITCODE -eq 0) { Ok "Found Python $PythonVersion on this PC, using it." }
+        else { Say "Installing Python $PythonVersion (about 60 MB)..." }
         & $uv venv $venv --python $PythonVersion --allow-existing --quiet; Check 'Creating the Python environment'
 
+        if ($have) { Say 'Checking packages: only missing or changed ones get downloaded.' }
+
         $index = "https://download.pytorch.org/whl/$flavour"
-        $gpuNote = if ($flavour -eq 'cpu') { 'no NVIDIA GPU found, using CPU' } else { 'NVIDIA GPU found' }
-        Say "Installing the audio AI engine ($gpuNote). This is the big one, 1-3 GB, one time only..."
+        $gpuNote = if ($flavour -eq 'cpu') { 'no NVIDIA GPU found, using CPU, about 1 GB' } else { 'NVIDIA GPU found, about 3.5 GB' }
+        Say "Installing the audio AI engine ($gpuNote). One time only, grab a drink..."
         & $uv pip install --python $py @TorchPins --index-url $index; Check 'Installing PyTorch'
 
         Say 'Installing the rest of Onbeat...'
@@ -114,13 +141,19 @@ try {
         & $uv pip install --python $py --no-deps -r $reqNoDeps; Check 'Installing the lyric reader'
 
         Set-Content -Path $stamp -Value $want
-        Ok 'Setup finished. It will not run again unless Onbeat updates its packages.'
+        # Our private download cache is only needed during install: free ~2 GB.
+        if ($ownUv) {
+            & $uv cache clean --quiet 2>$null
+            Remove-Item (Join-Path $Runtime 'cache') -Recurse -Force -ErrorAction SilentlyContinue
+        }
+        Ok 'Setup finished. It will not run again unless an update changes the packages.'
+        Say 'Your first song also downloads the lyric and vocal AI models (about 1 GB, once).'
     }
 
     # ── run ────────────────────────────────────────────────────────────────
     $env:ONBEAT_STORAGE = $Storage
     $env:ONBEAT_FFMPEG = $ffmpeg
-    $env:ONBEAT_FFPROBE = Join-Path $ffDir 'ffprobe.exe'
+    $env:ONBEAT_FFPROBE = $ffprobe
     $env:PATH = "$ffDir;$env:PATH"   # yt-dlp also looks for ffmpeg on PATH
 
     Say 'Starting Onbeat...'

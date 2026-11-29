@@ -18,9 +18,9 @@ Drop in a track and some footage. Onbeat finds the beat, transcribes your lyrics
 2. Unzip it anywhere, for example your Desktop.
 3. Double-click **`Start Onbeat.bat`**.
 
-The first launch downloads what Onbeat needs (about 3 GB, one time only). After that it opens straight to the app in your browser. To update, double-click **`Update Onbeat.bat`**.
+The first launch sets itself up, one time only. It reuses anything already on your PC (Python, ffmpeg, uv, AI models) and downloads only what's missing. After that it opens straight to the app in your browser. To update, double-click **`Update Onbeat.bat`**.
 
-**You'll need:** Windows 10 or 11, 8 GB of RAM and about 6 GB of free disk space. An NVIDIA GPU makes analysis much faster but isn't required.
+**You'll need:** Windows 10 or 11 and 8 GB of RAM. Disk: about 2.5 GB without an NVIDIA GPU or about 5 GB with one, plus about 1 GB of AI models on your first song. An NVIDIA GPU makes analysis much faster but isn't required.
 
 Mac and Linux: see [docs/install.md](docs/install.md).
 
