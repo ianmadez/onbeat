@@ -102,7 +102,7 @@ def main() -> None:
         str(audio),
     )
 
-    print("[2/3] Building timeline + filter graph...")
+    print("[2/3] Building timeline...")
     beats = [Beat(index=i, time=float(i * 1.5), bpm=120.0) for i in range(5)]
     words = [
         Word(text=f"word{i}", start=float(i), end=float(i) + 0.8) for i in range(6)
@@ -123,8 +123,8 @@ def main() -> None:
         },
     )
     timeline: Timeline = BeatCutTemplate().render(ctx)
-    plan = plan_render(timeline, output_path=out, probe=True)
-    print("filter_complex:\n  " + plan.filter_complex.replace(";", ";\n  "))
+    plan = plan_render(timeline, output_path=out)
+    print(f"{len(plan.pieces)} pieces, {plan.frames} frames")
 
     print("[3/3] Rendering with ffmpeg...")
     done = run_render(plan)

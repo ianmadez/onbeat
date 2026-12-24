@@ -105,12 +105,13 @@
             "outline": 4.0,
             "shadow": null,
             "textAlign": "center",
-            "verticalAlign": "center",
+            "verticalAlign": "auto",
             "marginV": 60.0,
             "karaoke": "word",
             "textCase": "original",
             "letterSpacing": 0.0,
             "leading": 1.0,
+            "maxWords": null,
             "preset": null
           },
           "lines": [
@@ -123,12 +124,14 @@
                 {
                   "text": "hello",
                   "start": 0.0,
-                  "end": 1.0
+                  "end": 1.0,
+                  "fontFamily": null
                 },
                 {
                   "text": "world",
                   "start": 1.0,
-                  "end": 2.0
+                  "end": 2.0,
+                  "fontFamily": null
                 }
               ]
             }
@@ -137,5 +140,6 @@
       ]
     }
   ],
-  "beats": []
+  "beats": [],
+  "beatEffect": "punch"
 }

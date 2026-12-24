@@ -125,17 +125,17 @@ def test_legacy_renderer_still_used_without_preset():
 def test_libass_renders_preset(tmp_path, preset):
     tl = Timeline(width=W, height=H, scenes=[Scene(id="s", lyric_tracks=[track()])])
     tl.scenes[0].lyric_tracks[0].style = LyricStyle(font_family="Anton", preset=preset)
-    ass = tmp_path / "l.ass"
-    ass.write_text(build_ass(tl, tl.scenes[0], tl.scenes[0].lyric_tracks[0]), encoding="utf-8")
-    from app.services.compiler.filter_builder import _escape_filter_path
-    from app.templates.base import fonts_dir
+    from app.services.fonts import fonts_for_render
 
+    names = fonts_for_render(["Anton"], tmp_path / "fonts")
+    (tmp_path / "l.ass").write_text(
+        build_ass(tl, tl.scenes[0], tl.scenes[0].lyric_tracks[0], font_names=names), encoding="utf-8"
+    )
     out = tmp_path / "f.png"
     proc = subprocess.run(
         ["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=black:s=1080x1920:d=3",
-         "-vf", f"subtitles='{_escape_filter_path(ass)}':fontsdir='{_escape_filter_path(fonts_dir())}'",
-         "-ss", "2.6", "-frames:v", "1", str(out)],
-        capture_output=True, text=True,
+         "-vf", "subtitles=l.ass:fontsdir=fonts", "-ss", "2.6", "-frames:v", "1", "f.png"],
+        capture_output=True, text=True, cwd=tmp_path,
     )
     assert proc.returncode == 0, proc.stderr
     assert out.stat().st_size > 2000  # something was drawn on black
@@ -143,53 +143,14 @@ def test_libass_renders_preset(tmp_path, preset):
 
 # ── beat sync ──────────────────────────────────────────────────────────────
 
-from app.services.compiler.filter_builder import (  # noqa: E402
-    PUNCH_BEAT,
-    PUNCH_CUT,
-    punch_filter,
-    punch_hits,
-)
-
-
-def test_punch_hits_are_clip_local_and_cut_merges_nearby_beat():
-    # clip runs 2.0..4.0 on the timeline, stream padded 0.25 s before it
-    hits = punch_hits([1.5, 2.02, 2.5, 3.0, 4.0], 2.0, 4.0, head_pad=0.25, cut_in=True)
-    assert hits == [(0.25, PUNCH_CUT), (0.75, PUNCH_BEAT), (1.25, PUNCH_BEAT)]
-
-
-def test_punch_hits_crossfade_has_no_cut_hit():
-    assert punch_hits([2.5], 2.0, 4.0, head_pad=0.25, cut_in=False) == [(0.75, PUNCH_BEAT)]
-
-
-def test_punch_filter_keeps_frame_size_fixed():
-    chain = punch_filter([(0.25, PUNCH_CUT), (0.75, PUNCH_BEAT)], W, H, 30)
-    assert chain is not None and chain.startswith("zoompan=") and f"s={W}x{H}" in chain
-    assert "eval=frame" not in chain  # per-frame resizing crashed ffmpeg
-    assert chain.count("between(") == 2
-
-
-def test_punch_filter_none_without_hits():
-    assert punch_filter([], W, H, 30) is None
-
-
-def test_long_graph_moves_to_file(tmp_path):
-    from app.services.renderer.engine import graph_from_file
-
-    cmd = ["ffmpeg", "-i", "a.mp4", "-filter_complex", "x" * 9000, "-map", "[v]", "out.mp4"]
-    out = graph_from_file(cmd, "x" * 9000, tmp_path, "ffmpeg")
-    assert "x" * 9000 not in out and (tmp_path / "graph.txt").read_text() == "x" * 9000
-    assert out[out.index(str(tmp_path / "graph.txt")) - 1] in ("-/filter_complex", "-filter_complex_script")
-    short = ["ffmpeg", "-filter_complex", "null", "o.mp4"]
-    assert graph_from_file(short, "null", tmp_path, "ffmpeg") == short
-
 
 def test_lyric_kicks_land_on_beats():
     style = LyricStyle(preset="accent-build")
     events = render_events(track(), style, W, H, beats=[1.0])
-    kicked = [e for e in events if r"\fscx108" in e]
+    kicked = [e for e in events if r"\fscy108" in e]
     assert kicked, "a word on screen at 1.0 s should kick"
     plain = render_events(track(), style, W, H)
-    assert not [e for e in plain if r"\fscx108" in e]
+    assert not [e for e in plain if r"\fscy108" in e]
 
 
 def test_hero_words_do_not_kick():
@@ -197,7 +158,7 @@ def test_hero_words_do_not_kick():
     echo_copies = [e for e in events if r"\fscy" in e and r"\alpha" in e]
     assert echo_copies
     for e in echo_copies:
-        assert r"\fscx108" not in e
+        assert r"\fscy108" not in e
 
 
 # ── two-part pop for long compound words ───────────────────────────────────
@@ -235,3 +196,89 @@ def test_split_word_pops_in_two_parts_and_stays_joined():
     # placed flush: fuckers starts where mother ends (no space), same row
     (mx, my), (fx, fy) = (tuple(map(int, POS.search(e).groups())) for e in (mother[0], fuckers[0]))
     assert my == pytest.approx(fy, abs=4) and fx > mx
+
+
+# ── things that used to end up on screen or off it ─────────────────────────
+
+
+@pytest.mark.parametrize("preset", PRESETS)
+def test_tags_in_lyrics_are_never_drawn(preset):
+    rows = [[("{\\fnWhere My Keys}way", 0.2, 0.6), ("\\Nup", 0.6, 0.9), ("a\nb", 0.9, 1.4)]]
+    text = "".join(re.sub(r"\{[^}]*\}", "", e.split(",,", 2)[-1]) for e in render_events(track(rows), LyricStyle(preset=preset), W, H))
+    assert "way" in text.lower() and "fn" not in text.lower() and "keys" not in text.lower() and "\\" not in text
+
+
+@pytest.mark.parametrize("preset", PRESETS)
+def test_word_with_its_own_font_switches_only_that_word(preset):
+    t = track()
+    t.lines[0].words[1].font_family = "Bebas Neue"
+    events = render_events(t, LyricStyle(font_family="Anton", preset=preset), W, H, font_names={"Bebas Neue": "Alias"})
+    own = [e for e in events if "\\fnAlias" in e]
+    assert own and all(e.lower().endswith("tried") for e in own)
+
+
+@pytest.mark.parametrize("preset", PRESETS)
+def test_max_words_caps_what_is_on_screen(preset):
+    t = track()
+    t.style = LyricStyle(preset=preset, max_words=1)
+    assert all(len(p.words) == 1 for p in phrases_of(t, max_words=8))
+
+
+@pytest.mark.parametrize("preset", PRESETS)
+def test_position_moves_the_lyrics(preset):
+    def middle(where):
+        ys = [int(y) for _, y in POS.findall("\n".join(render_events(track(), LyricStyle(preset=preset, vertical_align=where), W, H)))]
+        return sum(ys) / len(ys)
+
+    assert middle("top") < middle("center") < middle("bottom")
+
+
+# ── layout: every word stays in the frame and off its neighbours ───────────
+
+LYRICS = [
+    "many then you shoulda getting payments biblically space raising from the dead",
+    "Supercalifragilisticexpialidocious internationalization",
+    "I a o I a o I a o I a o I a o",
+    "congratulations misunderstanding extraordinary uncomfortable relationships everything",
+    "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW hey",
+]
+
+
+def _boxes(events, m, W_=W):
+    """(start, end, left, right, baseline, text) for each left-anchored word."""
+    out = []
+    for e in events:
+        head, tags = e.split(",,0,0,0,,{", 1)
+        tags, text = tags.split("}", 1)
+        if "\\an1" not in tags:
+            continue
+        x, y = map(int, POS.search(tags).groups())
+        size = float(re.search(r"\\fs(\d+)", tags)[1])
+        wide = m.width(text, size, bold="\\b1" in tags)
+        a, b = (sum(float(v) * k for v, k in zip(t.split(":"), (3600, 60, 1))) for t in head.split(",")[1:3])
+        out.append((a, b, x, x + wide, y, text))
+    return out
+
+
+@pytest.mark.parametrize("font", ["Anton", "Permanent Marker", "Archivo Black"])
+@pytest.mark.parametrize("words", LYRICS)
+@pytest.mark.parametrize("preset", PRESETS)
+def test_words_stay_in_frame_and_apart(preset, words, font):
+    from app.services.compiler.lyric_presets import Events, Measure
+
+    rows = [[(w, round(i * 0.3, 2), round(i * 0.3 + (0.5 if i % 4 == 3 else 0.28), 2)) for i, w in enumerate(words.split())]]
+    beats = [i * 0.5 for i in range(20)]
+    for place in ("auto", "bottom"):
+        style = LyricStyle(font_family=font, preset=preset, vertical_align=place)
+        boxes = _boxes(render_events(track(rows), style, W, H, beats=beats), Measure(font))
+        for a, b, left, right, y, text in boxes:
+            assert left >= W * 0.03 and right <= W * 0.97, (text, left, right)
+            assert H * 0.05 < y < H * 0.80, (text, y)
+        for i, p in enumerate(boxes):
+            for q in boxes[i + 1 :]:
+                if min(p[1], q[1]) - max(p[0], q[0]) > 0.02 and abs(p[4] - q[4]) < 12 and p[5] != q[5]:
+                    first, second = sorted((p, q), key=lambda k: k[2])
+                    gap = second[2] - first[3]
+                    grown = (first[3] - first[2]) * Events.kick_x(first[5]) / 100
+                    # joined halves of one word touch on purpose
+                    assert gap >= -2 and (gap < 3 or gap > grown * 0.9), (first[5], second[5], gap, grown)

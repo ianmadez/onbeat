@@ -10,9 +10,11 @@ PrimaryColour to SecondaryColour as its ``\\k`` centiseconds elapse.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
-from ...models.timeline import LyricLine, LyricStyle, LyricTrack, Scene, Timeline
+from ...models.timeline import LyricStyle, LyricTrack, Scene, Timeline
+from .lyric_presets import _clean, render_events
 
 ASS_COLUMN_ALIGN = {"left": 1, "center": 2, "right": 3}
 ASS_ROW_ALIGN = {"bottom": 0, "center": 1, "top": 2}
@@ -48,8 +50,9 @@ def ass_color(hex_color: str, alpha: float = 0.0) -> str:
     return f"&H{aa}{b}{g}{r}"
 
 
-def style_line(style: LyricStyle) -> str:
-    fontname = style.font_family or "Arial"
+def style_line(style: LyricStyle, fontname: str | None = None) -> str:
+    # commas separate fields in this line
+    fontname = (fontname or style.font_family or "Arial").replace(",", " ")
     fontsize = int(style.font_size or 72)
     primary = ass_color(style.color)
     secondary = ass_color(style.highlight_color)
@@ -93,14 +96,8 @@ def format_ass_time(seconds: float) -> str:
     hours = int(seconds // 3600)
     minutes = int((seconds % 3600) // 60)
     secs = int(seconds % 60)
-    centis = int(round((seconds - int(seconds)) * 100))
-    if centis == 100:
-        secs += 1
-        centis = 0
+    centis = min(99, int(round((seconds - int(seconds)) * 100)))
     return f"{hours}:{minutes:02d}:{secs:02d}.{centis:02d}"
-
-
-import re
 
 
 def _apply_case(text: str, case: str) -> str:
@@ -120,18 +117,24 @@ def build_ass(
     lyric_track: LyricTrack,
     *,
     base_offset: float = 0.0,
+    font_names: dict[str, str] | None = None,
 ) -> str:
     """Render ``lyric_track`` to an ASS document with kinetic word-by-word pop-in."""
     width, height = timeline.scene_size(scene)
     style = lyric_track.style or LyricStyle()
+    names = font_names or {}
 
-    header = _HEADER.format(width=width, height=height, style_line=style_line(style))
+    header = _HEADER.format(width=width, height=height, style_line=style_line(style, names.get(style.font_family)))
     if style.preset:
-        from .lyric_presets import render_events
-
         return header + "\n".join(
             render_events(
-                lyric_track, style, width, height, offset=base_offset, beats=timeline.beats
+                lyric_track,
+                style,
+                width,
+                height,
+                offset=base_offset,
+                beats=timeline.beats,
+                font_names=names,
             )
         )
     events = []
@@ -152,14 +155,14 @@ def build_ass(
                     end_sec = max(start_sec + 0.1, line.end + base_offset)
 
                 # Reveal words 0 through k progressively
-                accumulated = " ".join(w.text for w in words[: k + 1])
+                accumulated = " ".join(_clean(w.text) for w in words[: k + 1])
                 text = _apply_case(accumulated, style.text_case)
                 events.append(
                     f"Dialogue: 0,{format_ass_time(start_sec)},{format_ass_time(end_sec)},Default,,0,0,0,,{text}"
                 )
         else:
             # Single word or raw text: pops in alone and disappears
-            text = _apply_case(line.text, style.text_case)
+            text = _apply_case(_clean(line.text), style.text_case)
             start = format_ass_time(max(0.0, line.start + base_offset))
             end = format_ass_time(max(line.start + 0.1, line.end + base_offset))
             events.append(f"Dialogue: 0,{start},{end},Default,,0,0,0,,{text}")
@@ -174,10 +177,11 @@ def write_ass(
     path: str | Path,
     *,
     base_offset: float = 0.0,
+    font_names: dict[str, str] | None = None,
 ) -> Path:
     path = Path(path)
     path.write_text(
-        build_ass(timeline, scene, lyric_track, base_offset=base_offset),
+        build_ass(timeline, scene, lyric_track, base_offset=base_offset, font_names=font_names),
         encoding="utf-8",
     )
     return path

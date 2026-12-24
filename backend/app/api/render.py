@@ -22,8 +22,18 @@ async def get_render(job_id: str, db=Depends(get_db)) -> RenderRecord:
     return record
 
 
+@router.get("/{job_id}/video")
+async def video(job_id: str, db=Depends(get_db)) -> FileResponse:
+    """The finished video for the in-app player."""
+    return await _file(job_id, db, inline=True)
+
+
 @router.get("/{job_id}/download")
 async def download(job_id: str, db=Depends(get_db)) -> FileResponse:
+    return await _file(job_id, db, inline=False)
+
+
+async def _file(job_id: str, db, *, inline: bool) -> FileResponse:
     record = await renders.get_render(db, job_id)
     if record is None:
         raise HTTPException(status_code=404, detail="Render job not found")
@@ -36,4 +46,5 @@ async def download(job_id: str, db=Depends(get_db)) -> FileResponse:
         path,
         media_type="video/mp4",
         filename=f"onbeat-{job_id[:8]}.mp4",
+        content_disposition_type="inline" if inline else "attachment",
     )

@@ -147,12 +147,15 @@ class LyricStyle(CamelModel):
     outline: float = 4
     shadow: ShadowStyle | None = None
     text_align: Literal["left", "center", "right"] = "center"
-    vertical_align: Literal["top", "center", "bottom"] = "center"
+    #: ``auto`` keeps the lyric preset's own placement (centred without one).
+    vertical_align: Literal["auto", "top", "center", "bottom"] = "auto"
     margin_v: float = 60
     karaoke: Literal["word", "line", "none"] = "word"
     text_case: Literal["original", "upper", "lower"] = "original"
     letter_spacing: float = 0
     leading: float = 1.0
+    #: Most words on screen at once (``None`` = the preset decides).
+    max_words: int | None = None
     #: Animated lyric look (``services/compiler/lyric_presets.py``). ``None``
     #: keeps the legacy plain pop-in renderer.
     preset: (
@@ -164,8 +167,23 @@ class LyricStyle(CamelModel):
 # ── Clips / tracks ----------------------------------------------------------
 
 TransitionType = Literal[
-    "dissolve", "slideFromRight", "slideFromLeft", "fadeToBlack", "fadeToWhite"
+    "dissolve",
+    "slideFromRight",
+    "slideFromLeft",
+    "fadeToBlack",
+    "fadeToWhite",
+    "whipLeft",
+    "whipRight",
+    "whipUp",
+    "turnLeft",
+    "turnRight",
+    "zoomThrough",
+    "flash",
+    "glitch",
 ]
+
+#: How the footage moves on every beat.
+BeatEffect = Literal["none", "punch", "tilt", "shake"]
 
 
 class TransitionEffect(CamelModel):
@@ -211,6 +229,8 @@ class LyricWord(CamelModel):
     text: str
     start: float
     end: float
+    #: Font for this word only (``None`` = the track's font).
+    font_family: str | None = None
 
 
 class LyricLine(CamelModel):
@@ -273,6 +293,7 @@ class Timeline(CamelModel):
     #: Detected song beats in timeline seconds (snippet-relative). Drives the
     #: footage punch-in and lyric kicks at render time.
     beats: list[float] = Field(default_factory=list)
+    beat_effect: BeatEffect = "punch"
 
     # ── helpers ──────────────────────────────────────────────────────────
     def scene_size(self, scene: Scene) -> tuple[int, int]:

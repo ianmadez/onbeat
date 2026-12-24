@@ -26,9 +26,8 @@ from app.models.timeline import (  # noqa: E402
     Timeline,
 )
 from app.services.compiler.ass_generator import write_ass  # noqa: E402
-from app.services.compiler.filter_builder import _escape_filter_path  # noqa: E402
 from app.services.compiler.lyric_presets import PRESETS  # noqa: E402
-from app.services.fonts import render_fonts_dir  # noqa: E402
+from app.services.fonts import fonts_for_render  # noqa: E402
 
 #: (word, start, end). Held words (>=0.45 s) trigger hero / echo / emphasis.
 SAMPLE = [
@@ -58,24 +57,24 @@ def main() -> None:
     args = ap.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    fonts = _escape_filter_path(render_fonts_dir(out))
+    names = fonts_for_render([args.font], out / "fonts")
 
     for preset in PRESETS:
         if args.only and preset != args.only:
             continue
         tl = timeline_for(preset, args.font)
-        ass = write_ass(tl, tl.scenes[0], tl.scenes[0].lyric_tracks[0], out / f"{preset}.ass")
+        write_ass(tl, tl.scenes[0], tl.scenes[0].lyric_tracks[0], out / f"{preset}.ass", font_names=names)
         vf = ",".join(
             part
             for part in (
-                f"subtitles='{_escape_filter_path(ass)}':fontsdir='{fonts}'",
+                f"subtitles={preset}.ass:fontsdir=fonts",
                 "fps=1/0.3,scale=270:-2,tile=6x3:padding=4:color=white",
             )
             if part
         )
         bg = f"gradients=s=1080x1920:d={DURATION}:c0=0x1b1030:c1=0x4a2a6a:speed=0.02:r=30"
-        cmd = ["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", bg, "-vf", vf, "-frames:v", "1", str(out / f"{preset}.jpg")]
-        subprocess.run(cmd, check=True)
+        cmd = ["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", bg, "-vf", vf, "-frames:v", "1", f"{preset}.jpg"]
+        subprocess.run(cmd, check=True, cwd=out)
         print(out / f"{preset}.jpg")
 
 

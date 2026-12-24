@@ -1,129 +1,54 @@
-"""FFmpeg filter-graph compiler tests (no ffmpeg required)."""
+"""Timeline -> shots -> final command (no ffmpeg needed)."""
 
 from __future__ import annotations
 
-import re
-
-from app.models.timeline import (
-    Clip,
-    ClipTrack,
-    Scene,
-    Timeline,
-    TransitionEffect,
-)
-from app.services.compiler.filter_builder import build_ffmpeg_command, flatten_scene
+from app.models.timeline import AudioTrack, Clip, ClipTrack, Scene, Timeline, TransitionEffect
+from app.services.compiler.filter_builder import final_command, flatten_scene, shots_from
 from app.services.compiler.transitions import get_transition_window
 
 
-def _timeline() -> Timeline:
-    clips = [
-        Clip(
-            id="c0",
-            src="/v/0.mp4",
-            start=0,
-            end=5,
-            source_in=1.0,
-            transition=TransitionEffect(type="dissolve", duration=1),
-        ),
-        Clip(id="c1", src="/v/1.mp4", start=5, end=10),
-    ]
+def _shots(clips, durations=None, fps=30):
     scene = Scene(id="main", video_tracks=[ClipTrack(id="t", clips=clips)])
-    return Timeline(
-        scenes=[scene],
-        audio={
-            "id": "m",
-            "src": "/s/song.mp3",
-            "start": 0,
-            "end": 10,
-            "source_in": 13.5,
-        },
-    )
+    tl = Timeline(fps=fps, scenes=[scene])
+    return shots_from(flatten_scene(tl, scene, lambda src: src), fps, durations)
 
 
-def test_flatten_resolves_spans() -> None:
-    timeline = _timeline()
-    spans = flatten_scene(timeline, timeline.scenes[0], resolver=lambda src: src)
-    assert len(spans) == 2
-    assert spans[0].start == 0.0 and spans[0].end == 5.0
-    assert spans[1].start == 5.0 and spans[1].end == 10.0
-    assert spans[0].source_in == 1.0
+def test_shots_are_whole_frames_and_touch():
+    # 0.517 s is 15.51 frames: rounding each clip by itself would drift
+    clips = [Clip(id=f"c{i}", src="a", start=i * 0.517, end=(i + 1) * 0.517) for i in range(40)]
+    shots = _shots(clips)
+    assert shots[0].start == 0 and shots[-1].end == round(40 * 0.517 * 30)
+    assert all(a.end == b.start for a, b in zip(shots, shots[1:]))
+    assert all(abs(s.start / 30 - i * 0.517) <= 0.5 / 30 + 1e-9 for i, s in enumerate(shots))
 
 
-def test_command_snapshot(tmp_path) -> None:
-    ass = tmp_path / "lyrics.ass"
-    ass.write_text("fixture", encoding="utf-8")
-    out = tmp_path / "out.mp4"
-
-    result = build_ffmpeg_command(
-        _timeline(),
-        _timeline().scenes[0],
-        resolver=lambda src: src,
-        ass_path=ass,
-        output_path=out,
-    )
-    fc = result.filter_complex
-
-    assert "scale=1080:1920:force_original_aspect_ratio=increase" in fc
-    assert "crop=1080:1920" in fc
-    assert "fps=30" in fc
-    assert "tpad=" in fc  # centered-transition padding
-    assert "xfade=transition=fade" in fc
-    assert re.search(r"offset=[0-9.]+", fc)
-    assert "subtitles=" in fc
-    assert "apad=" in fc
-    assert "volume=" in fc
-
-    # Two 5s clips with one centered 1s dissolve -> total duration 10s.
-    assert abs(result.duration - 10.0) < 1e-6
-    # Transition centered on the cut at 5s: offset = 5 - 0.5 = 4.5.
-    match = re.search(r"xfade=transition=fade:duration=1.000:offset=([0-9.]+)", fc)
-    assert match is not None
-    assert abs(float(match.group(1)) - 4.5) < 1e-3
-
-    # Inputs: two video + one audio.
-    assert result.cmd.count("-i") == 3
-    assert "-c:v" in result.cmd and "libx264" in result.cmd
-    assert str(out) in result.cmd
+def test_gaps_and_overlaps_never_leave_black():
+    shots = _shots([Clip(id="a", src="a", start=0.5, end=1), Clip(id="b", src="b", start=2, end=4), Clip(id="c", src="c", start=3, end=5)])
+    assert [(s.start, s.end) for s in shots] == [(0, 60), (60, 90), (90, 150)]
 
 
-def test_hard_cut_uses_concat(tmp_path) -> None:
-    timeline = _timeline()
-    timeline.scenes[0].video_tracks[0].clips[0].transition = None
-    ass = tmp_path / "lyrics.ass"
-    ass.write_text("fixture", encoding="utf-8")
+def test_transition_and_source_survive():
+    move = TransitionEffect(type="turnLeft", duration=0.3)
+    shots = _shots([Clip(id="a", src="a", start=0, end=1, source_in=2, transition=move), Clip(id="b", src="b", start=1, end=2)], {"a": 9.0})
+    assert (shots[0].transition, shots[0].transition_frames, shots[0].source_in, shots[0].available) == ("turnLeft", 9, 2.0, 9.0)
+    assert shots[1].transition is None
 
-    result = build_ffmpeg_command(
-        timeline,
-        timeline.scenes[0],
-        resolver=lambda src: src,
-        ass_path=ass,
-        output_path=tmp_path / "out.mp4",
-    )
-    assert "concat=n=2:v=1:a=0" in result.filter_complex
-    assert "xfade" not in result.filter_complex
+
+def test_final_command_uses_plain_names_and_exact_length():
+    tl = Timeline(scenes=[], audio=AudioTrack(id="m", src="C:/it's a [song].mp3", source_in=13.5, end=10))
+    cmd = final_command(tl, frames=300, resolver=lambda s: s, output_path="final.mp4")
+    graph = cmd[cmd.index("-filter_complex") + 1]
+    assert "subtitles=lyrics.ass:fontsdir=fonts" in graph and "it's" not in graph
+    assert cmd[cmd.index("-frames:v") + 1] == "300" and "10.0000" in cmd
+    assert "+faststart" in cmd and "level=disabled" in graph  # don't touch the artist's loudness
+    assert cmd[cmd.index("C:/it's a [song].mp3") - 5 : cmd.index("C:/it's a [song].mp3") - 3] == ["-ss", "13.5000"]
+
+
+def test_muted_song_has_no_audio():
+    tl = Timeline(scenes=[], audio=AudioTrack(id="m", src="s.mp3", muted=True))
+    assert "s.mp3" not in final_command(tl, frames=30, resolver=lambda s: s, output_path="o.mp4")
 
 
 def test_transition_window_centered() -> None:
     start, end = get_transition_window(5.0, 5.0, 1.0)
-    assert abs(start - 4.5) < 1e-6
-    assert abs(end - 5.5) < 1e-6
-
-
-def test_source_short_holds_last_frame(tmp_path) -> None:
-    timeline = _timeline()
-    ass = tmp_path / "lyrics.ass"
-    ass.write_text("fixture", encoding="utf-8")
-    result = build_ffmpeg_command(
-        timeline,
-        timeline.scenes[0],
-        resolver=lambda src: src,
-        ass_path=ass,
-        output_path=tmp_path / "out.mp4",
-        source_durations={"/v/0.mp4": 3.0, "/v/1.mp4": 20.0},
-    )
-    # clip0: source_in=1.0 so only 2s of source exist. Its slot is still
-    # filled: the input is read for 2s and the last frame held via tpad.
-    i = result.cmd.index("/v/0.mp4")
-    assert result.cmd[i - 3 : i - 1] == ["-t", "2.000"]
-    assert "stop_mode=clone" in result.filter_complex
-    assert abs(result.duration - 10.0) < 1e-6  # 5s + 5s slots, not clamped
+    assert abs(start - 4.5) < 1e-6 and abs(end - 5.5) < 1e-6

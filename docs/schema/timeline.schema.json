@@ -301,8 +301,9 @@
           "type": "string"
         },
         "verticalAlign": {
-          "default": "center",
+          "default": "auto",
           "enum": [
+            "auto",
             "top",
             "center",
             "bottom"
@@ -344,6 +345,18 @@
           "default": 1.0,
           "title": "Leading",
           "type": "number"
+        },
+        "maxWords": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Maxwords"
         },
         "preset": {
           "anyOf": [
@@ -418,6 +431,18 @@
         "end": {
           "title": "End",
           "type": "number"
+        },
+        "fontFamily": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fontfamily"
         }
       },
       "required": [
@@ -661,7 +686,15 @@
             "slideFromRight",
             "slideFromLeft",
             "fadeToBlack",
-            "fadeToWhite"
+            "fadeToWhite",
+            "whipLeft",
+            "whipRight",
+            "whipUp",
+            "turnLeft",
+            "turnRight",
+            "zoomThrough",
+            "flash",
+            "glitch"
           ],
           "title": "Type",
           "type": "string"
@@ -728,6 +761,17 @@
       },
       "title": "Beats",
       "type": "array"
+    },
+    "beatEffect": {
+      "default": "punch",
+      "enum": [
+        "none",
+        "punch",
+        "tilt",
+        "shake"
+      ],
+      "title": "Beateffect",
+      "type": "string"
     }
   },
   "title": "Timeline",

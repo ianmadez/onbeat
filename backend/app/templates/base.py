@@ -9,17 +9,22 @@ objects (stable sorts, no randomness).
 
 from __future__ import annotations
 
+import math
 from functools import lru_cache
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Protocol
 
 from ..models.timeline import (
+    AudioTrack,
     Clip,
     ClipTrack,
     LyricLine,
+    LyricStyle,
     LyricTrack,
     LyricWord,
+    Scene,
+    Timeline,
     TransitionEffect,
 )
 from ..services.audio.beat_detector import Beat, slice_beats
@@ -40,13 +45,18 @@ __all__ = [
     "list_template_info",
     "lyric_line",
     "footage_clip",
-    "beat_slots",
-    "scatter_footage_clips",
+    "cut_slots",
+    "footage_track",
+    "snippet_words",
+    "common_specs",
+    "assemble",
+    "words_on_screen",
     "get_font_family_name",
     "get_available_fonts",
 ]
 
 GOLDEN_RATIO = 0.61803398875
+EDGE = 0.3  # footage kept free at each end of a shot, for transitions
 
 
 @dataclass(frozen=True)
@@ -157,16 +167,19 @@ def lyric_line(
     *,
     max_words: int = 4,
     max_duration: float = 2.5,
+    max_gap: float | None = None,
     prefix: str = "l",
 ) -> list[LyricLine]:
-    """Group timed words into lyric lines."""
+    """Group timed words into lyric lines (``max_gap``: break on a breath)."""
     lines: list[LyricLine] = []
     current: list[Word] = []
     duration = 0.0
 
     for w in words:
         if current and (
-            len(current) >= max_words or duration + (w.end - w.start) > max_duration
+            len(current) >= max_words
+            or duration + (w.end - w.start) > max_duration
+            or (max_gap is not None and w.start - current[-1].end > max_gap)
         ):
             lines.append(_make_line(current, len(lines), prefix))
             current = []
@@ -212,75 +225,222 @@ def footage_clip(
     )
 
 
-def beat_slots(
-    beat_grid: list[Beat],
-    target_duration: float,
-    clip_count: int,
-) -> list[tuple[float, float]]:
-    """Partition ``[0, target_duration]`` into ``clip_count`` beat-aligned windows."""
-    beats = [b.time for b in beat_grid if 1e-6 < b.time < target_duration - 1e-6]
-    if clip_count <= 1 or not beats:
-        if clip_count <= 0:
-            return []
-        step = target_duration / clip_count
-        return [(i * step, (i + 1) * step) for i in range(clip_count)]
+#: "Cuts" setting -> beats between cuts (``None`` = pick from the tempo).
+CUT_OPTIONS: dict[str, int | None] = {
+    "auto": None,
+    "every_beat": 1,
+    "every_2_beats": 2,
+    "every_4_beats": 4,
+    "every_8_beats": 8,
+}
+#: Shortest shot worth cutting to, and the pace "auto" aims for (seconds).
+MIN_SHOT = 0.3
+AUTO_SHOT = 0.95
+NO_BEAT_SHOT = 2.0
 
-    cuts: list[float] = [0.0]
-    n = len(beats)
-    for i in range(1, clip_count):
-        index = min(n - 1, round(i * (n - 1) / (clip_count - 1)))
-        cuts.append(float(beats[index]))
-    cuts.append(float(target_duration))
+#: "Transitions" setting -> transitions used in turn (``None`` = plain cut).
+TRANSITION_OPTIONS: dict[str, tuple[str | None, ...]] = {
+    "mix": (
+        "whipLeft", None, "turnRight", "zoomThrough", None, "whipUp",
+        "flash", "turnLeft", None, "glitch", "whipRight", "zoomThrough",
+    ),
+    "none": (None,),
+    "whip": ("whipLeft", "whipRight", "whipUp"),
+    "turn": ("turnRight", "turnLeft"),
+    "zoom": ("zoomThrough",),
+    "flash": ("flash",),
+    "glitch": ("glitch",),
+    "dissolve": ("dissolve",),
+    "slide": ("slideFromRight", "slideFromLeft"),
+    "fade_to_black": ("fadeToBlack",),
+    "fade_to_white": ("fadeToWhite",),
+}
+_SOFT = {"dissolve", "slideFromRight", "slideFromLeft", "fadeToBlack", "fadeToWhite"}
+_LENGTHS = {"flash": 0.2, "glitch": 0.2, "turnLeft": 0.34, "turnRight": 0.34}
+BEAT_EFFECTS = ("punch", "tilt", "shake", "none")
 
-    out: list[float] = []
-    prev: float | None = None
-    for c in cuts:
-        c = max(0.0, min(target_duration, c))
-        if prev is None or c > prev + 1e-6:
-            out.append(c)
-            prev = c
-    return [(out[i], out[i + 1]) for i in range(len(out) - 1)]
+POSITIONS = {
+    "auto": "auto",
+    "center": "center",
+    "lower_third": "bottom",
+    "bottom": "bottom",
+    "top_header": "top",
+    "top": "top",
+}
 
 
-def scatter_footage_clips(
-    clips: list[ClipAsset],
-    slots: list[tuple[float, float]],
-    *,
-    base_in: float = 0.0,
-    transition_factory: (
-        Callable[[int, float, float], TransitionEffect | None] | None
-    ) = None,
-) -> list[Clip]:
-    """Slice footage with deterministic golden-ratio jumps across source durations."""
-    constructed: list[Clip] = []
-    if not clips or not slots:
-        return constructed
-    count = len(clips)
+def _number(value: Any, default: float) -> float:
+    try:
+        out = float(value)
+    except (TypeError, ValueError):
+        return default
+    return out if math.isfinite(out) else default
+
+
+def cut_slots(beat_grid: list[Beat], duration: float, cuts: str = "auto") -> list[tuple[float, float]]:
+    """Split ``[0, duration]`` into shots that change on the beat.
+
+    ``auto`` picks 1, 2, 4 or 8 beats per shot so shots last about a second
+    whatever the tempo. Stretches without beats still get cut at that pace.
+    """
+    duration = max(duration, 1e-3)
+    beats = sorted({round(b.time, 4) for b in beat_grid if 0.0 <= b.time < duration})
+    steps = [b - a for a, b in zip(beats, beats[1:]) if b - a > 0.05]
+    interval = sorted(steps)[len(steps) // 2] if steps else 0.0
+    every = CUT_OPTIONS.get(cuts)
+    if every is None:
+        every = next((n for n in (1, 2, 4) if n * interval >= AUTO_SHOT), 8)
+    pace = every * interval if interval else NO_BEAT_SHOT
+
+    marks = [0.0]
+    for t in [*(beats[::every] if interval else []), duration]:
+        hole = t - marks[-1]
+        if hole > 2.5 * pace:  # no beats here: keep the pace going
+            n = max(2, round(hole / pace))
+            marks += [marks[-1] + hole / n * k for k in range(1, n)]
+        if t - marks[-1] >= MIN_SHOT and (t == duration or duration - t >= MIN_SHOT):
+            marks.append(t)
+    if len(marks) == 1:
+        marks.append(duration)
+    marks[-1] = duration
+    return list(zip(marks, marks[1:]))
+
+
+def pick_transition(
+    kind: str, index: int, left: float, right: float, length: float | None = None
+) -> TransitionEffect | None:
+    """Transition for cut number ``index``, short enough for both shots."""
+    options = TRANSITION_OPTIONS.get(kind, TRANSITION_OPTIONS["mix"])
+    name = options[index % len(options)]
+    if name is None:
+        return None
+    want = (length or 0.5) if name in _SOFT else _LENGTHS.get(name, 0.28)
+    seconds = min(want, 0.45 * min(left, right))
+    if seconds < 0.12:
+        return None
+    return TransitionEffect(type=name, duration=round(seconds, 3))
+
+
+def footage_track(ctx: "TemplateContext", *, default_transition: str = "mix") -> ClipTrack:
+    """Cut the artist's footage to the beat.
+
+    Every shot jumps to a different moment of the footage (golden-ratio steps:
+    spread out, never random) and always stays inside the file.
+    """
+    p = ctx.params
+    duration = max(ctx.target_duration, 1e-3)
+    beats = slice_beats(ctx.beat_grid, _number(p.get("audio_start"), 0.0), duration)
+    slots = cut_slots(beats, duration, str(p.get("cuts") or "auto"))
+    kind = str(p.get("transition") or default_transition)
+    base_in = max(0.0, _number(p.get("source_in"), 0.0))
+    length = _number(p.get("transition_duration"), 0.5)
+    assets = list(ctx.footage_clips) or [ClipAsset(id="fallback", path="", duration=0.0)]
+
+    clips: list[Clip] = []
     for i, (start, end) in enumerate(slots):
-        asset = clips[i % count]
-        slot_dur = max(0.1, end - start)
-        if asset.duration and asset.duration <= slot_dur:
-            # Clip shorter than its slot: play it from the top (the compiler
-            # holds the last frame for the rest of the slot).
-            slot_source_in = 0.0
-        else:
-            asset_dur = asset.duration or 180.0
-            max_start = max(1.0, asset_dur - slot_dur)
-            scatter_factor = ((i + 1) * GOLDEN_RATIO) % 1.0
-            slot_source_in = (base_in + (scatter_factor * max_start)) % max_start
-
-        transition = transition_factory(i, start, end) if transition_factory else None
-        constructed.append(
+        k = i % len(assets)
+        asset = assets[k]
+        # leave a little either side for the transition to eat into
+        spare = asset.duration - (end - start) - 2 * EDGE
+        source_in = 0.0
+        if spare > 0:
+            step = ((i // len(assets) + 1) * GOLDEN_RATIO + k * 0.37) % 1.0
+            source_in = EDGE + (base_in + step * spare) % spare
+        transition = None
+        if i < len(slots) - 1:
+            nxt = slots[i + 1]
+            transition = pick_transition(kind, i, end - start, nxt[1] - nxt[0], length)
+        clips.append(
             footage_clip(
                 asset,
-                start,
-                end,
-                source_in=round(slot_source_in, 3),
+                round(start, 4),
+                round(end, 4),
+                source_in=round(source_in, 3),
                 transition=transition,
                 clip_id=f"clip{i}",
             )
         )
-    return constructed
+    return ClipTrack(id="footage", name="Footage", clips=clips)
+
+
+def snippet_words(ctx: "TemplateContext") -> list[Word]:
+    """Words inside the chosen part, in timeline time."""
+    start = _number(ctx.params.get("audio_start"), 0.0)
+    words = sorted(ctx.lyric_words, key=lambda w: w.start)
+    return [w for w in slice_words(words, start, ctx.target_duration) if w.text.strip()]
+
+
+def words_on_screen(ctx: "TemplateContext") -> int | None:
+    """The artist's "words on screen" setting; ``None`` when left automatic."""
+    n = int(_number(ctx.params.get("words_per_line"), 0))
+    return min(n, 20) if n > 0 else None
+
+
+def common_specs(*, transition: str = "mix", font_size: int = 130, size_param: str = "font_size") -> list[ParamSpec]:
+    """Settings every cut style shares."""
+    fonts = get_available_fonts()
+    return [
+        ParamSpec("audio_start", "number", 0.0, "Snippet start (s in the song)"),
+        ParamSpec("cuts", "select", "auto", "How often it cuts", "one of: " + ", ".join(CUT_OPTIONS)),
+        ParamSpec("transition", "select", transition, "Transitions", "one of: " + ", ".join(TRANSITION_OPTIONS)),
+        ParamSpec("beat_effect", "select", "punch", "Move on the beat", "one of: " + ", ".join(BEAT_EFFECTS)),
+        ParamSpec("position", "select", "auto", "Lyric position", "one of: auto, top_header, center, lower_third"),
+        ParamSpec("font_family", "select", fonts[0], "Lyric Font", "one of: " + ", ".join(fonts)),
+        ParamSpec(size_param, "integer", font_size, "Font size (px)"),
+        ParamSpec("source_in", "number", 0.0, "Start footage at (s)"),
+    ]
+
+
+def assemble(
+    ctx: "TemplateContext",
+    lines: list[LyricLine],
+    *,
+    transition: str = "mix",
+    font_size: float = 130,
+    size_param: str = "font_size",
+    **style: Any,
+) -> Timeline:
+    """Footage + lyrics + song, the part every template has in common."""
+    p = ctx.params
+    beat_effect = str(p.get("beat_effect") or "punch")
+    audio = None
+    if p.get("audio_path"):
+        audio = AudioTrack(
+            id="music",
+            src=str(p["audio_path"]),
+            start=0,
+            end=ctx.target_duration,
+            source_in=_number(p.get("audio_start"), 0.0),
+            volume_db=_number(p.get("audio_volume_db"), 0.0),
+        )
+    lyrics = LyricTrack(
+        id="lyrics",
+        name="Lyrics",
+        style=LyricStyle(
+            font_family=str(p.get("font_family") or get_available_fonts()[0]),
+            font_size=_number(p.get(size_param), font_size) or font_size,
+            vertical_align=POSITIONS.get(str(p.get("position") or "auto"), "auto"),
+            margin_v=0,
+            outline=5,
+            **style,
+        ),
+        lines=lines,
+    )
+    return Timeline(
+        width=ctx.canvas.width,
+        height=ctx.canvas.height,
+        fps=ctx.canvas.fps,
+        audio=audio,
+        beat_effect=beat_effect if beat_effect in BEAT_EFFECTS else "punch",
+        scenes=[
+            Scene(
+                id="main",
+                name="Main",
+                video_tracks=[footage_track(ctx, default_transition=transition)],
+                lyric_tracks=[lyrics],
+            )
+        ],
+    )
 
 
 # ── Font scanning ──────────────────────────────────────────────────────────
@@ -320,7 +480,4 @@ def get_available_fonts() -> list[str]:
     from ..services.fonts import font_files
 
     stamp = tuple((str(p), p.stat().st_mtime) for p in font_files())
-    fonts = list(_scan_fonts(stamp))
-    if "Arial" not in fonts:
-        fonts.append("Arial")
-    return fonts
+    return list(_scan_fonts(stamp)) or ["Arial"]

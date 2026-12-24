@@ -15,11 +15,11 @@ from ..core.config import get_settings
 from ..core.database import get_db
 from ..models.db_models import RenderRecord
 from ..models.timeline import CamelModel, Timeline, ValidationResult
-from ..services import library, renders
+from ..services import library, media, renders
+from ..services.compiler.lyric_presets import PRESETS
 from ..services.compiler.validation import validate_timeline
 from ..services.renderer.engine import (
     RenderError,
-    ffprobe_duration,
     plan_render,
     run_render,
 )
@@ -105,8 +105,8 @@ def _build_context(params: dict[str, Any]) -> TemplateContext:
     for footage_id in params.get("footage_ids", []):
         asset = library.load_asset(library.FOOTAGE_KIND, footage_id)
         if asset is not None:
-            duration = ffprobe_duration(asset.path) or 0.0
-            clips.append(ClipAsset(id=asset.id, path=asset.path, duration=duration))
+            info = media.probe_video(asset.path)
+            clips.append(ClipAsset(id=asset.id, path=asset.path, duration=info.duration if info else 0.0))
 
     audio_path: str | None = None
     audio_id = params.get("audio_id")
@@ -135,8 +135,8 @@ async def generate(req: TemplateRequest) -> Timeline:
         raise HTTPException(
             status_code=404, detail=f"Unknown template '{req.template}'"
         )
-    ctx = _build_context(req.params)
-    timeline = template.render(ctx)
+    ctx = await asyncio.to_thread(_build_context, req.params)
+    timeline = await asyncio.to_thread(template.render, ctx)
     # Keep the song's beats (in timeline time) so the render can hit them.
     if not timeline.beats and ctx.beat_grid:
         start = float(req.params.get("audio_start", 0.0))
@@ -145,7 +145,9 @@ async def generate(req: TemplateRequest) -> Timeline:
         timeline.beats = [
             round(b.time - start, 3) for b in ctx.beat_grid if 0.0 <= b.time - start <= length
         ]
-    preset = req.params.get("lyric_preset")
+    preset = req.params.get("lyric_preset") or PRESETS[0]
+    if preset not in PRESETS:
+        raise HTTPException(status_code=422, detail=f"Unknown lyric style '{preset}'")
     if preset:
         for scene in timeline.scenes:
             for track in scene.lyric_tracks:
@@ -203,7 +205,12 @@ async def _run_render_job(
             await _set_status(db, job_id, "running", 0.0)
             safe = re.sub(r"[^\w.-]+", "_", output_name or "onbeat") or "onbeat"
             output_path = settings.output_dir / f"{safe}-{job_id[:6]}.mp4"
-            plan = plan_render(timeline, output_path=output_path, quality=quality)
+            if quality == "preview":
+                output_path = settings.cache_dir / "previews" / f"{job_id}.mp4"
+                await asyncio.to_thread(_keep_newest, output_path.parent, 5)
+            plan = await asyncio.to_thread(
+                plan_render, timeline, output_path=output_path, quality=quality
+            )
 
             loop = asyncio.get_running_loop()
             queue: asyncio.Queue[float] = asyncio.Queue()
@@ -232,6 +239,17 @@ async def _run_render_job(
             await _set_status(db, job_id, "error", error=str(exc))
         except Exception as exc:  # noqa: BLE001 - persist any failure
             await _set_status(db, job_id, "error", error=str(exc))
+
+
+def _keep_newest(folder: Path, count: int) -> None:
+    """Previews are throwaway: keep the last few."""
+    folder.mkdir(parents=True, exist_ok=True)
+    files = sorted(folder.glob("*.mp4"), key=lambda p: p.stat().st_mtime, reverse=True)
+    for old in files[count - 1 :]:
+        try:
+            old.unlink()
+        except OSError:  # still open in a player
+            pass
 
 
 class _RendersConnection:

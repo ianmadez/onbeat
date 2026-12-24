@@ -1,4 +1,5 @@
-"""Transition math and xfade mapping.
+"""Transition math and xfade mapping (the overlap transitions; whips, turns
+and the rest are built in ``pieces.py``).
 
 Ports of Diffusion Studio's ``packages/runtime/src/utils/transition.ts``
 (``getTransitionWindow``) plus the mapping from Onbeat transition types to

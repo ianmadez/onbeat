@@ -7,6 +7,8 @@ dependencies.
 
 from __future__ import annotations
 
+import shutil
+import time
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -21,7 +23,16 @@ from .core.database import init_db
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     await init_db()
+    _clear_temp()
     yield
+
+
+def _clear_temp() -> None:
+    """Leftovers from a crash or a closed window (hours old, so never in use)."""
+    for path in get_settings().temp_dir.glob("*-*"):
+        if path.is_dir() and path.name.startswith(("render-", "analysis-")):
+            if time.time() - path.stat().st_mtime > 6 * 3600:
+                shutil.rmtree(path, ignore_errors=True)
 
 
 app = FastAPI(

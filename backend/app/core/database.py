@@ -38,6 +38,11 @@ async def init_db() -> None:
     settings.ensure_dirs()
     async with aiosqlite.connect(settings.db_path) as db:
         await db.executescript(_SCHEMA)
+        # Anything still "running" belongs to an app that was closed mid-render.
+        await db.execute(
+            "UPDATE renders SET status = 'error', error = 'Onbeat was closed before this finished.' "
+            "WHERE status IN ('queued', 'running')"
+        )
         await db.commit()
 
 
