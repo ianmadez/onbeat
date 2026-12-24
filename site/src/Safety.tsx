@@ -1,9 +1,12 @@
 import { useRef } from 'react'
 
-import release from './release.json'
+import data from './release.json'
+
+/** A new release starts without `scan`, so an old result is never shown for it. */
+const release: { version: string; sha256: string; scan?: { flagged: number; engines: number; date: string } } = data
 
 /** The screenshot in `scan/`; without one there's no scan button. */
-const SCAN = Object.values(import.meta.glob<string>('./scan/virustotal.{png,jpg,jpeg,webp}', { eager: true, query: '?url', import: 'default' }))[0]
+const SCAN = release.scan && Object.values(import.meta.glob<string>('./scan/virustotal.{png,jpg,jpeg,webp}', { eager: true, query: '?url', import: 'default' }))[0]
 const REPORT = `https://www.virustotal.com/gui/file/${release.sha256}`
 
 const NEVER = [
@@ -70,7 +73,7 @@ export function Safety({ repo }: { repo: string }) {
           <div className="mt-6 flex flex-wrap gap-3 lg:mt-auto lg:pt-6">
             {SCAN && (
               <button type="button" onClick={() => scan.current?.showModal()} className="btn-primary cursor-pointer rounded-xl px-5 py-2.5 text-sm font-semibold">
-                See the virus scan
+                See the virus scan: {release.scan?.flagged} of {release.scan?.engines} flagged it
               </button>
             )}
             <a href={repo} className="rounded-xl px-5 py-2.5 text-sm text-zinc-300 ring-1 ring-white/15 hover:text-white hover:ring-white/35">
@@ -94,7 +97,10 @@ export function Safety({ repo }: { repo: string }) {
                 Close
               </button>
             </div>
-            <img src={SCAN} alt={`Screenshot of the VirusTotal report for Onbeat.exe ${release.version}`} className="mt-4 block h-auto w-full rounded-lg" />
+            <p className="mt-1 text-sm text-zinc-400">
+              {release.scan?.flagged} of {release.scan?.engines} security vendors flagged it on {release.scan?.date}.
+            </p>
+            <img src={SCAN} loading="lazy" alt={`Screenshot of the VirusTotal report for Onbeat.exe ${release.version}`} className="mt-4 block h-auto w-full rounded-lg" />
             <a href={REPORT} target="_blank" rel="noreferrer" className="mt-4 inline-block text-sm text-blue-2 hover:underline">
               Open the live report on VirusTotal
             </a>
