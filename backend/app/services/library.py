@@ -7,9 +7,10 @@ Each upload lives in ``storage/uploads/{audio|footage}/`` with a sidecar
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import BinaryIO
@@ -139,64 +140,54 @@ def register_file(
 
 
 def delete_asset(kind: str, asset_id: str) -> bool:
-    """Delete an asset file and its json record from disk."""
+    """Delete an asset file, its record and its thumbnail."""
     record = load_asset(kind, asset_id)
-    if not record:
-        rec_file = _record_path(kind, asset_id)
-        if rec_file.exists():
-            rec_file.unlink(missing_ok=True)
-            return True
+    if record is None:
         return False
-
-    target = Path(record.path)
-    if target.exists():
-        target.unlink(missing_ok=True)
-
-    rec_file = _record_path(kind, asset_id)
-    if rec_file.exists():
-        rec_file.unlink(missing_ok=True)
-
+    Path(record.path).unlink(missing_ok=True)
+    _record_path(kind, asset_id).unlink(missing_ok=True)
+    thumb_path(asset_id).unlink(missing_ok=True)
     return True
 
 
+def thumb_path(asset_id: str) -> Path:
+    return get_settings().cache_dir / "thumbs" / f"{asset_id}.jpg"
+
+
 def load_asset(kind: str, asset_id: str) -> AssetRef | None:
+    if not re.fullmatch(r"[\w-]+", asset_id):
+        return None
     record_path = _record_path(kind, asset_id)
     if not record_path.exists():
         return None
     try:
-        return AssetRef(**json.loads(record_path.read_text(encoding="utf-8")))
-    except (ValueError, TypeError):
+        asset = AssetRef(**json.loads(record_path.read_text(encoding="utf-8")))
+    except (ValueError, TypeError, OSError):
         return None
+    if not Path(asset.path).exists():
+        # the Onbeat folder was moved or renamed: the file is next to its record
+        beside = record_path.with_name(Path(asset.path).name)
+        if beside.exists():
+            return replace(asset, path=str(beside))
+    return asset
 
 
-def list_assets(kind: str, purge_invalid: bool = True) -> list[AssetRef]:
-    """List valid assets, automatically purging orphaned or zero-byte mock records."""
+def list_assets(kind: str) -> list[AssetRef]:
+    """Usable assets, newest first.
+
+    Records whose file is missing or empty are left out, not deleted: a drive
+    that's unplugged or a cloud folder still syncing comes back.
+    """
     directory = _dir(kind)
     directory.mkdir(parents=True, exist_ok=True)
     assets: list[AssetRef] = []
-
-    for record_path in sorted(directory.glob("*.json")):
-        try:
-            raw = json.loads(record_path.read_text(encoding="utf-8"))
-            asset = AssetRef(**raw)
-            media_path = Path(asset.path)
-
-            # Purge mock/empty test entries (e.g. 0.0 MB a.mp4 or missing files)
-            if (
-                not media_path.exists()
-                or media_path.stat().st_size == 0
-                or asset.size <= 0
-            ):
-                if purge_invalid:
-                    record_path.unlink(missing_ok=True)
-                    if media_path.exists() and media_path.stat().st_size == 0:
-                        media_path.unlink(missing_ok=True)
-                    continue
-
-                assets.append(asset)
-        except (ValueError, TypeError, OSError):
-            if purge_invalid:
-                record_path.unlink(missing_ok=True)
+    for record_path in directory.glob("*.json"):
+        asset = load_asset(kind, record_path.stem)
+        if asset is None:
             continue
-
-    return assets
+        try:
+            if Path(asset.path).stat().st_size > 0:
+                assets.append(asset)
+        except OSError:
+            continue
+    return sorted(assets, key=lambda a: a.createdAt, reverse=True)

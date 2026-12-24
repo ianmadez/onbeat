@@ -8,9 +8,12 @@ demucs
 librosa
 soundfile
 yt-dlp
+yt-dlp-ejs
+deno
 fastapi
 uvicorn[standard]
 pydantic>=2
 aiosqlite
 python-multipart
 fonttools
+pillow

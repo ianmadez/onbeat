@@ -22,6 +22,7 @@ cycler==0.12.1
 decorator==5.3.1
 defusedxml==0.7.1
 demucs==4.1.0
+deno==2.9.10
 einops==0.8.2
 fastapi==0.141.1
 faster-whisper==1.2.1
@@ -138,5 +139,6 @@ uvicorn==0.52.4
 watchfiles==1.2.0
 websockets==17.0.1
 yarl==1.24.5
-yt-dlp==2026.8.19
+yt-dlp==2026.12.12
+yt-dlp-ejs==0.9.0
 whisperx @ git+https://github.com/m-bain/whisperx.git@2cfd7b7c5c7bba144954364db747319b50e8232b

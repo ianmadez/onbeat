@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from ..core.config import get_settings
-from ..services import library
+from ..services import library, media
 from ..services.footage import downloader
 
 router = APIRouter(prefix="/api/footage", tags=["footage"])
@@ -42,7 +42,13 @@ async def upload_footage(file: UploadFile = File(...)) -> library.AssetRef:
         file.content_type or "application/octet-stream",
     )
     if record is None:
-        raise HTTPException(status_code=400, detail="Empty upload")
+        raise HTTPException(status_code=400, detail="That file is empty")
+    info = await asyncio.to_thread(media.probe_video, record.path)
+    if info is None:
+        library.delete_asset(library.FOOTAGE_KIND, record.id)
+        raise HTTPException(
+            status_code=415, detail="That file has no video Onbeat can read. Try exporting it as an MP4."
+        )
     return record
 
 
@@ -62,6 +68,20 @@ async def delete_footage(asset_id: str) -> dict[str, bool]:
     if not success:
         raise HTTPException(status_code=404, detail="Footage asset not found")
     return {"ok": True}
+
+
+@router.get("/{asset_id}/thumb")
+async def footage_thumb(asset_id: str) -> FileResponse:
+    """A still from the clip. Works for codecs the browser can't play."""
+    asset = library.load_asset(library.FOOTAGE_KIND, asset_id)
+    if asset is None or not Path(asset.path).is_file():
+        raise HTTPException(status_code=404, detail="Footage asset not found")
+    thumb = library.thumb_path(asset_id)
+    if not thumb.exists():
+        seconds = await asyncio.to_thread(media.duration, asset.path) or 0.0
+        if not await asyncio.to_thread(media.thumbnail, asset.path, thumb, seconds):
+            raise HTTPException(status_code=404, detail="No picture in that clip")
+    return FileResponse(thumb, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=31536000"})
 
 
 @router.get("/{asset_id}/file")
