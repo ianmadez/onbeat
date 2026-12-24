@@ -248,3 +248,22 @@ def test_look_previews_are_real_and_remembered(client, files):
     other = client.post("/api/timeline/look", json={"template": "beat_cut", "params": {**params, "palette": ["#FF0000", "", ""]}}).json()
     assert other != first.json()
     assert client.get("/api/timeline/look/..%2Fx").status_code == 404
+
+
+def test_clips_with_different_colour_tags_join_up(client, files, tmp_path):
+    """A phone clip next to a YouTube clip: one has colour tags, one doesn't."""
+    song = _upload(client, "audio", files["song"]).json()["id"]
+    ids = [_upload(client, "footage", files["video"]).json()["id"]]
+    for name, tags in {
+        "hd.mp4": "range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709",
+        "phone.mp4": "range=pc:colorspace=smpte170m:color_primaries=smpte170m:color_trc=smpte170m",
+    }.items():
+        path = tmp_path / name
+        subprocess.run([
+            "ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=320x180:r=30:d=6",
+            "-vf", f"format=yuv420p,setparams={tags}", str(path),
+        ], check=True)  # fmt: skip
+        ids.append(_upload(client, "footage", path).json()["id"])
+    for transition in ("none", "mix"):
+        _, job = _render(client, song, ids, transition=transition)
+        assert job["status"] == "done", job["error"]

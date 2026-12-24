@@ -191,6 +191,12 @@ def _input(shot: Shot, source: float, frames: int, fps: int) -> list[str]:
     return [*args, "-ss", f"{max(0.0, source):.4f}", "-t", f"{need + 0.2:.4f}", "-i", shot.src]
 
 
+#: Every piece carries the same colour tags. If they differ (one clip has them,
+#: the next doesn't), ffmpeg restarts the filters where the pieces join, frame
+#: numbers begin at 0 again and the video comes out short.
+TAGS = "setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709"
+
+
 def _normalise(width: int, height: int, fps: int, frames: int, rate: float) -> str:
     """Any footage in, exactly ``frames`` canvas-sized frames out."""
     speed = f"/{rate:g}" if abs(rate - 1.0) > 1e-6 else ""
@@ -198,13 +204,13 @@ def _normalise(width: int, height: int, fps: int, frames: int, rate: float) -> s
         f"setpts=(PTS-STARTPTS){speed},fps={fps}:start_time=0,"
         "scale=w='if(gt(sar,0),trunc(iw*sar/2)*2,iw)':h=ih,setsar=1,"
         f"scale={width}:{height}:force_original_aspect_ratio=increase:force_divisible_by=2:out_range=tv,"
-        f"crop={width}:{height},setsar=1,format=yuv420p,"
+        f"crop={width}:{height},setsar=1,format=yuv420p,{TAGS},"
         f"tpad=stop=-1:stop_mode=clone,trim=end_frame={frames},setpts=N/({fps}*TB)"
     )
 
 
 def _finish(frames: int, fps: int) -> str:
-    return f"tpad=stop=-1:stop_mode=clone,trim=end_frame={frames},setpts=N/({fps}*TB),format=yuv420p"
+    return f"tpad=stop=-1:stop_mode=clone,trim=end_frame={frames},setpts=N/({fps}*TB),format=yuv420p,{TAGS}"
 
 
 def _blurred(move: str, fps: int, steps: int = BLUR) -> str:
