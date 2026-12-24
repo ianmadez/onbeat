@@ -4,7 +4,9 @@ import { Check, CircleAlert, CircleCheck, Film, Link2, Trash2, Upload } from 'lu
 import { errorText, footageThumbUrl } from '../../services/api'
 import type { AssetRef } from '../../types/timeline'
 import { Spinner } from '../Wizard/fields'
+import type { Moments } from '../../lib/project'
 import { NavButton } from '../Wizard/StepShell'
+import { MomentPicker } from './MomentPicker'
 
 export interface FootageInputProps {
   footage: AssetRef[]
@@ -14,6 +16,8 @@ export interface FootageInputProps {
   onUpload: (file: File) => Promise<AssetRef | void> | void
   onFetchYouTube?: (url: string) => Promise<AssetRef | void> | void
   onDelete?: (id: string) => Promise<void> | void
+  moments: Moments
+  onMoments: (moments: Moments) => void
 }
 
 const looksLikeYouTube = (url: string) => /(youtube\.com|youtu\.be)\//i.test(url)
@@ -216,6 +220,23 @@ export function FootageInput(props: FootageInputProps) {
           </ul>
         )}
       </section>
+
+      {props.selected.length > 0 && (
+        <section aria-labelledby="moments-h" className="space-y-3">
+          <div>
+            <h3 id="moments-h" className="text-base text-white">
+              Favourite moments <span className="text-sm text-zinc-500">(optional)</span>
+            </h3>
+            <p className="text-xs text-zinc-500">Open a clip to star the bits you want. Otherwise Onbeat picks, and skips black and blurry stretches.</p>
+          </div>
+          {props.selected.flatMap((id) => {
+            const asset = props.footage.find((f) => f.id === id)
+            return asset
+              ? [<MomentPicker key={id} asset={asset} marks={props.moments[id] ?? []} onMarks={(marks) => props.onMoments({ ...props.moments, [id]: marks })} />]
+              : []
+          })}
+        </section>
+      )}
     </div>
   )
 }

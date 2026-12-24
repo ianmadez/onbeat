@@ -43,9 +43,25 @@ export async function analyzeAudio(assetId: string): Promise<AnalysisResult> {
 }
 
 /** Write out the lyrics between `start` and `end` (poll with `getAnalysis`). */
-export async function listenToPart(assetId: string, start: number, end: number): Promise<AnalysisResult> {
-  const { data } = await http.post(`/api/audio/${assetId}/listen`, { start, end })
+export async function listenToPart(
+  assetId: string,
+  req: { start: number; end: number; language: string | null; hearing: Hearing },
+): Promise<AnalysisResult> {
+  const { data } = await http.post(`/api/audio/${assetId}/listen`, req)
   return data as AnalysisResult
+}
+
+export type Hearing = 'standard' | 'best'
+
+export interface HearingInfo {
+  gpu: string | null
+  memoryGb: number
+  recommended: Hearing
+}
+
+export async function getHearingInfo(): Promise<HearingInfo> {
+  const { data } = await http.get('/api/audio/hearing')
+  return data as HearingInfo
 }
 
 export async function cancelAnalysis(jobId: string): Promise<void> {
@@ -60,7 +76,7 @@ export async function getAnalysis(jobId: string): Promise<AnalysisResult> {
 /** Find out when each typed word is sung between `start` and `end`. */
 export async function alignLyrics(
   assetId: string,
-  req: { text: string; start: number; end: number; heard: WordOut[] },
+  req: { text: string; start: number; end: number; heard: WordOut[]; language: string | null },
 ): Promise<WordOut[]> {
   const { data } = await http.post(`/api/audio/${encodeURIComponent(assetId)}/align`, req, { timeout: 60 * 60_000 })
   return data as WordOut[]
@@ -95,6 +111,12 @@ export interface GenerateRequest {
 export async function generateTimeline(req: GenerateRequest): Promise<Timeline> {
   const { data } = await http.post('/api/timeline/generate', req, { timeout: 5 * 60_000 })
   return data as Timeline
+}
+
+/** A tiny real render of a look on the artist's own words. Returns its URL. */
+export async function renderLook(req: GenerateRequest): Promise<string> {
+  const { data } = await http.post('/api/timeline/look', req, { timeout: 3 * 60_000 })
+  return `${API_BASE}/api/timeline/look/${(data as { id: string }).id}`
 }
 
 export async function validateTimeline(
@@ -138,6 +160,11 @@ export function finishedThumbUrl(id: string): string {
   return `${API_BASE}/api/render/${encodeURIComponent(id)}/thumb`
 }
 
+/** One frame of a finished video as a full-size JPEG. */
+export function coverUrl(id: string, at: number): string {
+  return `${API_BASE}/api/render/${encodeURIComponent(id)}/cover?at=${at.toFixed(2)}`
+}
+
 /** The finished video, for playing in the app. */
 export function renderVideoUrl(jobId: string): string {
   return `${API_BASE}/api/render/${jobId}/video`
@@ -152,6 +179,44 @@ export function renderDownloadUrl(jobId: string): string {
 export async function fetchYouTube(url: string): Promise<AssetRef> {
   const { data } = await http.post('/api/footage/youtube', { url }, { timeout: 15 * 60_000 })
   return data as AssetRef
+}
+
+// ── projects ──────────────────────────────────────────────────────────────
+
+export interface ProjectSummary {
+  id: string
+  name: string
+  updatedAt: string
+  step: number
+  footageId: string | null
+}
+
+export async function listProjects(): Promise<ProjectSummary[]> {
+  const { data } = await http.get('/api/projects')
+  return data as ProjectSummary[]
+}
+
+export async function openProject(id: string): Promise<ProjectSummary & { data: unknown }> {
+  const { data } = await http.get(`/api/projects/${encodeURIComponent(id)}`)
+  return data as ProjectSummary & { data: unknown }
+}
+
+export async function saveProject(id: string, body: string): Promise<void> {
+  await http.put(`/api/projects/${encodeURIComponent(id)}`, body, { headers: { 'Content-Type': 'application/json' } })
+}
+
+/** Last save while the window closes: the browser finishes it on its own (up to 64 KB). */
+export function saveProjectOnClose(id: string, body: string): void {
+  void fetch(`${API_BASE}/api/projects/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    body,
+    keepalive: true,
+    headers: { 'Content-Type': 'application/json' },
+  }).catch(() => undefined)
+}
+
+export async function deleteProject(id: string): Promise<void> {
+  await http.delete(`/api/projects/${encodeURIComponent(id)}`)
 }
 
 // ── fonts ─────────────────────────────────────────────────────────────────

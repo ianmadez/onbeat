@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 
 import type { LyricPreset } from '../../types/timeline'
+import type { Palette } from './presets'
 import { firstHalfShare, splitCompound } from './syllables'
 
 /**
@@ -43,8 +44,8 @@ function phrasesOf(words: string[], size = 6): string[][] {
   return out.filter((p) => p.length > 0)
 }
 
-const outline = (w = '0.5cqw'): CSSProperties => ({
-  WebkitTextStroke: `${w} #000`,
+const outline = (w: string, colour: string): CSSProperties => ({
+  WebkitTextStroke: `${w} ${colour}`,
   paintOrder: 'stroke fill',
 })
 
@@ -63,6 +64,10 @@ interface LyricPreviewProps {
   /** A chosen clip to play behind the lyrics. */
   footage?: { poster: string; video: string } | null
   className?: string
+  /** The artist's colours; '' keeps the look's own. */
+  palette?: Palette
+  /** Width over height, as in the CSS `aspect-ratio` property. */
+  ratio?: string
 }
 
 /**
@@ -122,7 +127,13 @@ function Word({ text, live, half, upper, popKey }: { text: string; live: boolean
   )
 }
 
-export function LyricPreview({ preset, fontFamily, words, bpm, rhythm, compact, centered, footage, className = '' }: LyricPreviewProps) {
+export function LyricPreview({ preset, fontFamily, words, bpm, rhythm, compact, centered, footage, className = '', palette, ratio = '9 / 16' }: LyricPreviewProps) {
+  const [text = '', highlight = '', edge = ''] = palette ?? []
+  const lime = text || LIME
+  const violet = highlight || VIOLET
+  const pastels = text || highlight ? [text, highlight].filter(Boolean) : PASTELS
+  // Square and wide videos keep the lyrics in a column in the middle, like the export.
+  const column = { '9 / 16': 100, '1 / 1': 80, '16 / 9': 45 }[ratio] ?? 100
   // `translate` is separate from `transform`, so it composes with a preset's tilt
   const mid: CSSProperties = centered ? { top: '50%', translate: '0 -50%' } : {}
   const usingSample = !(words && words.length >= 3)
@@ -155,7 +166,8 @@ export function LyricPreview({ preset, fontFamily, words, bpm, rhythm, compact, 
 
   return (
     <div
-      className={`lyric-frame relative aspect-[9/16] w-full overflow-hidden bg-ink-2 ${className}`}
+      className={`lyric-frame relative w-full overflow-hidden bg-ink-2 ${className}`}
+      style={{ aspectRatio: ratio }}
       aria-label={`Preview of the ${preset} lyric style`}
       role="img"
     >
@@ -175,8 +187,9 @@ export function LyricPreview({ preset, fontFamily, words, bpm, rhythm, compact, 
         </div>
       )}
       <div
-        className="absolute inset-0"
+        className={column === 100 ? 'absolute inset-0' : 'lyric-frame absolute inset-y-0'}
         style={{
+          ...(column === 100 ? {} : { left: `${(100 - column) / 2}%`, width: `${column}%` }),
           fontFamily: family,
           // timed previews punch on the bar: hard on 1, lighter on 2-4
           animation: timed && !compact ? `bar-punch ${beatSeconds * 4}s linear infinite` : undefined,
@@ -187,7 +200,7 @@ export function LyricPreview({ preset, fontFamily, words, bpm, rhythm, compact, 
             {shown.map((w, i) => (
               <span
                 key={`${pi}-${i}`}
-                style={{ color: i === k ? GOLD : '#fff', ...outline('0.55cqw'), animation: i === k ? 'word-pop 140ms ease-out' : undefined, display: 'inline-block', transform: `translateY(${(seeded(i) - 0.5) * 0.6}cqw)` }}
+                style={{ color: i === k ? highlight || GOLD : text || '#fff', ...outline('0.55cqw', edge || '#000'), animation: i === k ? 'word-pop 140ms ease-out' : undefined, display: 'inline-block', transform: `translateY(${(seeded(i) - 0.5) * 0.6}cqw)` }}
               >
                 <Word text={w} live={i === k} half={half} popKey={`${pi}-${i}`} />
               </span>
@@ -197,7 +210,7 @@ export function LyricPreview({ preset, fontFamily, words, bpm, rhythm, compact, 
 
         {(preset === 'hero-word' || preset === 'echo-stack') &&
           (isHeld(current) ? (
-            <HeroOrEcho preset={preset} word={current} half={half} phraseSoFar={shown.join(' ')} pi={pi} k={k} />
+            <HeroOrEcho preset={preset} word={current} half={half} phraseSoFar={shown.join(' ')} pi={pi} k={k} lime={lime} violet={violet} />
           ) : (
             <div
               className="absolute left-[9%] right-[8%] top-[30%] flex flex-wrap gap-x-[0.25em] uppercase leading-[1.02]"
@@ -211,14 +224,14 @@ export function LyricPreview({ preset, fontFamily, words, bpm, rhythm, compact, 
               }}
             >
               {shown.map((w, i) => (
-                <span key={`${pi}-${i}`} style={{ color: i === k && preset === 'hero-word' ? VIOLET : LIME, animation: i === k ? 'word-stamp 120ms ease-out' : undefined }}>
+                <span key={`${pi}-${i}`} style={{ color: i === k && preset === 'hero-word' ? violet : lime, animation: i === k ? 'word-stamp 120ms ease-out' : undefined }}>
                   <Word text={w} live={i === k} half={half} popKey={`${pi}-${i}`} />
                 </span>
               ))}
             </div>
           ))}
         {preset === 'echo-stack' && (
-          <div className="absolute inset-x-[6%] bottom-[18%] text-center font-semibold italic uppercase" style={{ fontSize: '4.6cqw', color: LIME }}>
+          <div className="absolute inset-x-[6%] bottom-[18%] text-center font-semibold italic uppercase" style={{ fontSize: '4.6cqw', color: lime }}>
             {shown.join(' ')}
           </div>
         )}
@@ -229,8 +242,8 @@ export function LyricPreview({ preset, fontFamily, words, bpm, rhythm, compact, 
               <span
                 key={`${pi}-${i}`}
                 style={{
-                  color: PASTELS[Math.floor(seeded(i * 7 + pi) * PASTELS.length)],
-                  ...outline('0.8cqw'),
+                  color: pastels[Math.floor(seeded(i * 7 + pi) * pastels.length)],
+                  ...outline('0.8cqw', edge || '#000'),
                   textShadow: '0.6cqw 0.6cqw 0 rgba(0,0,0,.45)',
                   transform: `translateY(${(seeded(i + 3) - 0.5) * 1.2}cqw)`,
                   display: 'inline-block',
@@ -246,11 +259,12 @@ export function LyricPreview({ preset, fontFamily, words, bpm, rhythm, compact, 
         )}
 
         {preset === 'grain-stamp' && (
-          <div className="absolute left-[8%] right-[10%] top-[42%] flex flex-wrap items-baseline gap-x-[0.3em] uppercase text-white" style={{ fontSize: '6.2cqw', ...mid, justifyContent: centered ? 'center' : undefined }}>
+          <div className="absolute left-[8%] right-[10%] top-[42%] flex flex-wrap items-baseline gap-x-[0.3em] uppercase" style={{ color: text || '#fff', fontSize: '6.2cqw', ...mid, justifyContent: centered ? 'center' : undefined }}>
             {shown.map((w, i) => (
               <span
                 key={`${pi}-${i}`}
                 style={{
+                  color: isHeld(w) && highlight ? highlight : undefined,
                   fontSize: isHeld(w) ? '1.3em' : undefined,
                   fontWeight: isHeld(w) ? 800 : 500,
                   animation: i === k ? 'word-stamp 160ms ease-out' : undefined,
@@ -267,7 +281,7 @@ export function LyricPreview({ preset, fontFamily, words, bpm, rhythm, compact, 
   )
 }
 
-function HeroOrEcho(props: { preset: LyricPreset; word: string; half: 0 | 1; phraseSoFar: string; pi: number; k: number }) {
+function HeroOrEcho(props: { preset: LyricPreset; word: string; half: 0 | 1; phraseSoFar: string; pi: number; k: number; lime: string; violet: string }) {
   const { word } = props
   const text = word.toUpperCase()
   // Fit ~82% of the frame width; heavy grotesks run ~0.62em per glyph.
@@ -279,7 +293,7 @@ function HeroOrEcho(props: { preset: LyricPreset; word: string; half: 0 | 1; phr
           <span
             key={`${props.pi}-${props.k}-${i}`}
             style={{
-              color: i % 2 === 0 ? LIME : VIOLET,
+              color: i % 2 === 0 ? props.lime : props.violet,
               opacity: 1 - i * 0.19,
               transform: `scaleY(${1 - i * 0.09})`,
               animation: `word-stamp 140ms ease-out ${i * 40}ms both`,
@@ -293,15 +307,15 @@ function HeroOrEcho(props: { preset: LyricPreset; word: string; half: 0 | 1; phr
   }
   return (
     <>
-      <div className="absolute inset-x-0 top-[34%] text-center" style={{ fontSize: `${size}cqw`, fontWeight: 800, lineHeight: 1, color: LIME, animation: 'hero-in 180ms steps(3) both' }} key={`${props.pi}-${props.k}`}>
+      <div className="absolute inset-x-0 top-[34%] text-center" style={{ fontSize: `${size}cqw`, fontWeight: 800, lineHeight: 1, color: props.lime, animation: 'hero-in 180ms steps(3) both' }} key={`${props.pi}-${props.k}`}>
         <Word text={word} upper live half={props.half} popKey={`${props.pi}-${props.k}`} />
       </div>
-      <div className="absolute inset-x-[8%] top-[52%] text-center font-semibold uppercase" style={{ fontSize: '3.8cqw', color: VIOLET }}>
+      <div className="absolute inset-x-[8%] top-[52%] text-center font-semibold uppercase" style={{ fontSize: '3.8cqw', color: props.violet }}>
         {props.phraseSoFar}
       </div>
       <div
         className="absolute left-[5%] top-1/2 origin-left whitespace-nowrap font-semibold uppercase"
-        style={{ fontSize: '3.2cqw', color: VIOLET, transform: 'rotate(-90deg) translateX(-50%)' }}
+        style={{ fontSize: '3.2cqw', color: props.violet, transform: 'rotate(-90deg) translateX(-50%)' }}
       >
         {props.phraseSoFar}
       </div>

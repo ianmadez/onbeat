@@ -1,7 +1,8 @@
-import { renderDownloadUrl, renderVideoUrl } from '../../services/api'
+import { renderVideoUrl } from '../../services/api'
 import type { RenderJob, Timeline, ValidationResult } from '../../types/timeline'
+import { ExportedVideo } from '../VideoPlayer/ExportedVideo'
 import { VideoPlayer } from '../VideoPlayer/VideoPlayer'
-import { CircleAlert, CircleCheck, Download, RotateCcw, TriangleAlert } from 'lucide-react'
+import { CircleAlert, CircleCheck, RotateCcw, Shuffle, TriangleAlert } from 'lucide-react'
 
 import { Spinner } from '../Wizard/fields'
 import { NavButton } from '../Wizard/StepShell'
@@ -15,6 +16,8 @@ export interface RenderExportProps {
   /** Build the edit and its preview again. */
   onRebuild: () => void
   onRender: () => void
+  /** Same edit, different moments of the footage. */
+  onShuffle: () => void
   /** Render request sent, job not created yet. */
   submitting?: boolean
   /** Quick half-size render, made as soon as you get here. */
@@ -33,6 +36,10 @@ export function RenderExport(props: RenderExportProps) {
   const clipCount = props.timeline?.scenes[0]?.videoTracks[0]?.clips.length ?? 0
   const wordCount = props.timeline?.scenes[0]?.lyricTracks[0]?.lines.reduce((n, l) => n + l.words.length, 0) ?? 0
 
+  const width = props.timeline?.width ?? 1080
+  const height = props.timeline?.height ?? 1920
+  const shape = width < height ? 'Tall 9:16' : width === height ? 'Square 1:1' : 'Wide 16:9'
+
   const errors = props.validation?.issues.filter((i) => i.severity === 'error') ?? []
   // An off-beat cut is a detail (the outro, or a hand-moved beat), not a problem to fix.
   const warnings = props.validation?.issues.filter((i) => i.severity === 'warning' && i.code !== 'cut-off-beat') ?? []
@@ -45,16 +52,13 @@ export function RenderExport(props: RenderExportProps) {
           <p className="flex items-center gap-2 text-sm text-emerald-300">
             <CircleCheck size={16} aria-hidden /> Your video is ready.
           </p>
-          <VideoPlayer key={props.job.id} src={renderVideoUrl(props.job.id)} />
-          <a href={renderDownloadUrl(props.job.id)} download className="btn-primary inline-flex items-center gap-2 rounded-xl px-6 py-3 text-sm font-semibold">
-            <Download size={16} aria-hidden /> Download MP4
-          </a>
+          <ExportedVideo key={props.job.id} id={props.job.id} width={width} height={height} />
         </div>
       ) : (
         <div className="flex flex-col items-center gap-4 rounded-2xl bg-white/[0.03] p-6 ring-1 ring-white/10" aria-live="polite">
           {props.preview?.status === 'done' ? (
             <>
-              <VideoPlayer key={props.preview.id} src={renderVideoUrl(props.preview.id)} />
+              <VideoPlayer key={props.preview.id} src={renderVideoUrl(props.preview.id)} width={width} height={height} />
               <p className="text-xs text-zinc-500">Quick preview. The MP4 is full 1080p.</p>
             </>
           ) : props.preview?.status === 'error' ? (
@@ -67,7 +71,7 @@ export function RenderExport(props: RenderExportProps) {
               </NavButton>
             </div>
           ) : props.generating || previewing ? (
-            <div className="flex aspect-[9/16] w-full max-w-[280px] flex-col items-center justify-center gap-3 rounded-3xl bg-ink-3 text-sm text-zinc-300">
+            <div className="flex w-full max-w-[280px] flex-col items-center justify-center gap-3 rounded-3xl bg-ink-3 text-sm text-zinc-300" style={{ aspectRatio: `${width} / ${height}` }}>
               <Spinner />
               {previewing ? `Making a preview… ${percent(props.preview)}%` : 'Cutting your clips to the beat…'}
             </div>
@@ -86,6 +90,9 @@ export function RenderExport(props: RenderExportProps) {
             className="py-3"
           >
             {props.submitting ? 'Starting…' : running ? `Making your video… ${percent(props.job)}%` : done ? 'Make it again' : 'Make the MP4'}
+          </NavButton>
+          <NavButton variant="secondary" onClick={props.onShuffle} disabled={props.submitting || running || props.generating || previewing} className="py-3">
+            <Shuffle size={16} aria-hidden /> Shuffle the shots
           </NavButton>
         </div>
       )}
@@ -107,7 +114,7 @@ export function RenderExport(props: RenderExportProps) {
           {[
             ['Shots', String(clipCount)],
             ['Words', String(wordCount)],
-            ['Format', 'Vertical 9:16, 1080p'],
+            ['Shape', `${shape}, 1080p`],
           ].map(([k, v]) => (
             <div key={k} className="rounded-xl bg-white/[0.04] px-4 py-3 ring-1 ring-white/10">
               <dt className="text-xs text-zinc-500">{k}</dt>

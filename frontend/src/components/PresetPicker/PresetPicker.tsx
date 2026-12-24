@@ -1,11 +1,14 @@
 import type { LyricPreset, TemplateInfo, TemplateParam } from '../../types/timeline'
 import { FontBrowser } from '../Fonts/FontBrowser'
-import { LyricPreview } from '../Lyric/LyricPreview'
+import type { Looks } from '../../hooks/useLooks'
+import type { Extras, Format } from '../../lib/project'
+import { LookView } from '../Lyric/LookView'
 import { LyricStylePicker } from '../Lyric/LyricStylePicker'
 import { ReelsFrame } from '../Lyric/ReelsFrame'
 import { ChevronRight } from 'lucide-react'
 
 import { PRESETS } from '../Lyric/presets'
+import { ColourPicker } from './ColourPicker'
 import { NumField, Spinner } from '../Wizard/fields'
 
 export interface PresetPickerProps {
@@ -19,7 +22,18 @@ export interface PresetPickerProps {
   words?: string[]
   bpm?: number | null
   footage?: { poster: string; video: string } | null
+  /** Real renders of the looks, as they come in. */
+  looks: Looks
+  looksWorking: boolean
+  extras: Extras
+  onExtras: (patch: Partial<Extras>) => void
 }
+
+const SHAPES: { id: Format; label: string; hint: string }[] = [
+  { id: '9:16', label: 'Tall', hint: 'Reels, TikTok, Shorts' },
+  { id: '1:1', label: 'Square', hint: 'Feed posts' },
+  { id: '16:9', label: 'Wide', hint: 'YouTube' },
+]
 
 /** Params with a dedicated control; everything else goes in "Fine-tune". */
 const DEDICATED = new Set(['lyric_preset', 'font_family', 'accent_font', 'audio_start'])
@@ -43,7 +57,7 @@ function selectOptions(help: string): string[] {
 const MAIN = ['transition', 'beat_effect', 'cuts', 'position']
 
 const LABELS: Record<string, string> = {
-  'cuts:auto': 'Automatic (about one a second)',
+  'cuts:auto': 'Automatic (on the hardest hits)',
   'cuts:every_beat': 'Every beat',
   'cuts:every_2_beats': 'Every 2 beats',
   'cuts:every_4_beats': 'Every 4 beats',
@@ -86,7 +100,12 @@ export function PresetPicker(props: PresetPickerProps) {
         <h3 id="style-h" className="text-xl text-white">
           Look
         </h3>
-        <LyricStylePicker value={preset} onChange={(p) => set('lyric_preset', p)} fontFamily={font} words={props.words} />
+        <LyricStylePicker value={preset} onChange={(p) => set('lyric_preset', p)} fontFamily={font} words={props.words} looks={props.looks} palette={props.extras.palette} format={props.extras.format} />
+        {props.looksWorking && (
+          <p className="flex items-center gap-2 text-xs text-zinc-500" aria-live="polite">
+            <Spinner /> Trying each look on your lyrics and footage…
+          </p>
+        )}
         {presetInfo && (
           <p className="text-sm text-zinc-400">
             <span className="text-white">{presetInfo.name}:</span> {presetInfo.blurb}
@@ -94,10 +113,46 @@ export function PresetPicker(props: PresetPickerProps) {
         )}
         {/* Big preview for screens without the side phone */}
         <div className="mx-auto w-56 xl:hidden">
-          <ReelsFrame className="rounded-xl ring-1 ring-white/10">
-            <LyricPreview preset={preset} fontFamily={font} words={props.words} bpm={props.bpm} footage={props.footage} />
+          <ReelsFrame className="rounded-xl ring-1 ring-white/10" plain={props.extras.format !== '9:16'}>
+            <LookView preset={preset} video={props.looks[preset]} fontFamily={font} words={props.words} bpm={props.bpm} footage={props.footage} palette={props.extras.palette} format={props.extras.format} />
           </ReelsFrame>
         </div>
+      </section>
+
+      {/* Shape */}
+      <section aria-labelledby="shape-h" className="space-y-3">
+        <h3 id="shape-h" className="text-xl text-white">
+          Shape
+        </h3>
+        <div role="radiogroup" aria-labelledby="shape-h" className="flex flex-wrap gap-2">
+          {SHAPES.map((s) => {
+            const active = props.extras.format === s.id
+            return (
+              <button
+                key={s.id}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                onClick={() => props.onExtras({ format: s.id })}
+                className={`flex items-center gap-3 rounded-lg px-3.5 py-2 text-left text-sm transition ${active ? 'bg-white text-ink' : 'text-zinc-300 ring-1 ring-white/15 hover:text-white hover:ring-white/30'}`}
+              >
+                <span aria-hidden className="rounded-sm border-2 border-current" style={{ height: s.id === '16:9' ? 14 : 22, aspectRatio: s.id.replace(':', ' / ') }} />
+                <span>
+                  {s.label} <span className={active ? 'text-ink/60' : 'text-zinc-500'}>{s.id}</span>
+                  <span className={`block text-xs ${active ? 'text-ink/60' : 'text-zinc-500'}`}>{s.hint}</span>
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      </section>
+
+      {/* Colours */}
+      <section aria-labelledby="colour-h" className="space-y-3">
+        <h3 id="colour-h" className="text-xl text-white">
+          Colours
+        </h3>
+        <ColourPicker preset={preset} value={props.extras.palette} onChange={(palette) => props.onExtras({ palette })} />
       </section>
 
       {/* Font */}

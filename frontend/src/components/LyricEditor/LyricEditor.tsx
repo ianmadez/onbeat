@@ -9,6 +9,7 @@ import type { Snippet } from '../AudioTrimmer/AudioTrimmer'
 import { DecimalInput } from '../Wizard/fields'
 import { NavButton } from '../Wizard/StepShell'
 import { TapAlong } from './TapAlong'
+import { WordTools } from './WordTools'
 
 export interface LyricEditorProps {
   /** Words in snippet time (0 = start of the chosen part). */
@@ -30,6 +31,8 @@ export interface LyricEditorProps {
   /** What went wrong while transcribing, if anything. */
   warning?: string | null
   onRetry?: () => void
+  /** Language picked in the Song step (null = automatic). */
+  language: string | null
 }
 
 const RATES = [0.5, 0.75, 1]
@@ -46,6 +49,7 @@ export function LyricEditor(props: LyricEditorProps) {
   const [tapping, setTapping] = useState(false)
   const [matching, setMatching] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [picked, setPicked] = useState<number | null>(null)
 
   const inPart = props.allWords.filter((w) => w.end > snippet.start && w.start < partEnd)
   const gaps = findGaps(props.voiced, inPart, snippet.start, partEnd)
@@ -64,7 +68,7 @@ export function LyricEditor(props: LyricEditorProps) {
     setMatching(key)
     setError(null)
     try {
-      const words = await alignLyrics(props.assetId, { text, start: span[0], end: span[1], heard })
+      const words = await alignLyrics(props.assetId, { text, start: span[0], end: span[1], heard, language: props.language })
       if (words.length === 0) return false
       replaceRange(words, span)
       return true
@@ -90,7 +94,10 @@ export function LyricEditor(props: LyricEditorProps) {
 
   const update = (i: number, patch: Partial<WordOut>) =>
     props.onWords(props.words.map((w, j) => (j === i ? { ...w, ...patch } : w)))
-  const remove = (i: number) => props.onWords(props.words.filter((_, j) => j !== i))
+  const remove = (i: number) => {
+    setPicked(null)
+    props.onWords(props.words.filter((_, j) => j !== i))
+  }
   const activeIndex = player.playing || player.time > 0 ? props.words.findIndex((w) => t >= w.start && t < w.end) : -1
 
   return (
@@ -264,7 +271,11 @@ export function LyricEditor(props: LyricEditorProps) {
                     aria-label={`Word ${i + 1} at ${w.start.toFixed(2)} seconds`}
                     value={w.text}
                     size={Math.max(2, w.text.length)}
-                    onFocus={() => player.seek(snippet.start + w.start)}
+                    onFocus={() => {
+                      setPicked(i)
+                      player.seek(snippet.start + w.start)
+                    }}
+                    style={{ fontFamily: w.font ? `"${w.font}"` : undefined, fontSize: w.big ? 20 : undefined, fontWeight: w.big ? 700 : undefined }}
                     onChange={(e) => update(i, { text: e.target.value })}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
@@ -284,7 +295,10 @@ export function LyricEditor(props: LyricEditorProps) {
                   </button>
                   <button
                     type="button"
-                    onClick={() => props.onWords(insertAfter(props.words, i))}
+                    onClick={() => {
+                      setPicked(null)
+                      props.onWords(insertAfter(props.words, i))
+                    }}
                     aria-label={`Add a word after “${w.text}”`}
                     title="Add a word here"
                     className="mr-1 rounded p-1 text-zinc-500 opacity-0 transition group-focus-within:opacity-100 group-hover:opacity-100 hover:text-white"
@@ -297,8 +311,13 @@ export function LyricEditor(props: LyricEditorProps) {
           </ol>
         )}
         {props.words.length > 0 && (
+          <div className="mt-3 rounded-xl bg-white/[0.03] px-4 py-2 ring-1 ring-white/10">
+            <WordTools word={(picked !== null && props.words[picked]) || null} onChange={(patch) => picked !== null && update(picked, patch)} />
+          </div>
+        )}
+        {props.words.length > 0 && (
           <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-            <p className="text-xs text-zinc-500">Click a word to fix it, press Enter to hear it.</p>
+            <p className="text-xs text-zinc-500">Press Enter on a word to hear it. Lots of wrong words? Try picking the language or “Best” listening in the Song step.</p>
             <div className="ml-auto flex items-center gap-2 text-xs text-zinc-400" role="group" aria-label="Move all the lyrics">
               Lyrics out of time?
               <button type="button" onClick={() => props.onWords(nudge(props.words, -0.05))} className="rounded-lg px-2.5 py-1.5 text-zinc-200 ring-1 ring-white/15 hover:text-white">

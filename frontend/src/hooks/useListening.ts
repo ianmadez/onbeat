@@ -5,14 +5,14 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import { cancelAnalysis, errorText, getAnalysis, listenToPart } from '../services/api'
+import { cancelAnalysis, errorText, getAnalysis, listenToPart, type Hearing } from '../services/api'
 import type { AnalysisResult } from '../types/timeline'
 
 const POLL_MS = 1000
 
 export interface Listening {
   busy: boolean
-  stage: 'vocals' | 'lyrics'
+  stage: 'vocals' | 'model' | 'lyrics'
   progress: number
   /** Why the last try didn't work. */
   warning: string | null
@@ -40,12 +40,12 @@ export function useListening() {
   )
 
   const listen = useCallback(
-    async (assetId: string, start: number, end: number, onDone: (result: AnalysisResult) => void) => {
+    async (assetId: string, part: { start: number; end: number; language: string | null; hearing: Hearing }, onDone: (result: AnalysisResult) => void) => {
       stop()
       const mine = run.current
       setState({ ...IDLE, busy: true })
       try {
-        let result = await listenToPart(assetId, start, end)
+        let result = await listenToPart(assetId, part)
         if (run.current !== mine) {
           void cancelAnalysis(result.id).catch(() => undefined)
           return
@@ -63,7 +63,7 @@ export function useListening() {
             continue
           }
           if (run.current !== mine) return
-          setState({ busy: true, stage: result.stage === 'lyrics' ? 'lyrics' : 'vocals', progress: result.progress, warning: null })
+          setState({ busy: true, stage: result.stage === 'beats' ? 'vocals' : result.stage, progress: result.progress, warning: null })
         }
         job.current = null
         if (result.status === 'error') throw new Error(result.error ?? 'Couldn’t write out the lyrics.')

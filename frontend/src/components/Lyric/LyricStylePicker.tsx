@@ -1,16 +1,21 @@
 import type { LyricPreset } from '../../types/timeline'
-import { LyricPreview } from './LyricPreview'
-import { PRESETS } from './presets'
+import type { Looks } from '../../hooks/useLooks'
+import type { Format } from '../../lib/project'
+import { LookView } from './LookView'
+import { PRESETS, type Palette } from './presets'
 
 interface LyricStylePickerProps {
   value: LyricPreset
   onChange: (preset: LyricPreset) => void
   fontFamily: string
   words?: string[]
+  looks: Looks
+  palette: Palette
+  format: Format
 }
 
-/** Five live mini-previews; behaves as a radio group (arrow keys move). */
-export function LyricStylePicker({ value, onChange, fontFamily, words }: LyricStylePickerProps) {
+/** Every look on the artist's own words; behaves as a radio group (arrow keys move). */
+export function LyricStylePicker({ value, onChange, fontFamily, words, looks, palette, format }: LyricStylePickerProps) {
   const move = (dir: 1 | -1, group: HTMLElement) => {
     const i = PRESETS.findIndex((p) => p.id === value)
     const n = (i + dir + PRESETS.length) % PRESETS.length
@@ -45,7 +50,7 @@ export function LyricStylePicker({ value, onChange, fontFamily, words }: LyricSt
               active ? 'bg-white/[0.06] ring-2 ring-blue' : 'ring-1 ring-white/10 hover:bg-white/[0.03] hover:ring-white/25'
             }`}
           >
-            <LyricPreview preset={p.id} fontFamily={fontFamily} words={words} compact className="rounded-lg" />
+            <LookView preset={p.id} video={looks[p.id]} fontFamily={fontFamily} words={words} palette={palette} format={format} compact className="rounded-lg" />
             <span className={`px-1 text-sm font-medium ${active ? 'text-white' : 'text-zinc-400'}`} title={p.blurb}>
               {p.name}
             </span>

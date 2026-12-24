@@ -4,6 +4,8 @@ import { Flag, Pause, Play, Repeat, RotateCcw, Upload, X } from 'lucide-react'
 import type { AudioStage } from '../../hooks/useAudioAnalysis'
 import { fmtTime, usePlayer } from '../../hooks/usePlayer'
 import { audioFileUrl } from '../../services/api'
+import { HearingSettings, type HearingSettingsProps } from './HearingSettings'
+import { RecentProjects } from './RecentProjects'
 import { BeatsStrip } from '../Wizard/BeatsStrip'
 import { NumField } from '../Wizard/fields'
 import { NavButton } from '../Wizard/StepShell'
@@ -22,6 +24,8 @@ export interface AudioTrimmerProps {
   songDuration: number | null
   /** Where the singing is, for the stretches listened to so far. */
   voiced: [number, number][]
+  listening: HearingSettingsProps
+  onOpenProject: (id: string) => Promise<void>
 }
 
 const chip = (active: boolean) =>
@@ -88,6 +92,8 @@ export function AudioTrimmer(props: AudioTrimmerProps) {
         )}
         {!done && !busy && <span className="text-sm text-zinc-500">MP3, WAV, M4A, FLAC or OGG</span>}
       </div>
+
+      {(stage.stage === 'idle' || stage.stage === 'error') && <RecentProjects onOpen={props.onOpenProject} />}
 
       {stage.stage === 'error' && (
         <p role="alert" className="rounded-xl bg-red-500/10 px-4 py-3 text-sm text-red-300 ring-1 ring-red-400/30">
@@ -169,6 +175,7 @@ export function AudioTrimmer(props: AudioTrimmerProps) {
               {fmtTime(props.snippet.start)} to {fmtTime(end)}. Reels work best at 15 to 30 seconds. When you press Next, Onbeat writes out the lyrics of this part while you pick your footage.
             </p>
           </section>
+          <HearingSettings {...props.listening} />
         </div>
       )}
     </div>

@@ -88,6 +88,8 @@ export interface LyricStyle {
   preset: LyricPreset | null
   /** Most words on screen at once; null leaves it to the preset. */
   maxWords: number | null
+  /** [text, highlight, outline]; empty entries keep the look's own colour. */
+  palette: string[] | null
 }
 
 export type LyricPreset =
@@ -152,6 +154,8 @@ export interface LyricWord {
   end: number
   /** Draws just this word in another font. */
   fontFamily: string | null
+  /** The artist wants this word big. */
+  big: boolean
 }
 
 export interface LyricLine {
@@ -254,19 +258,26 @@ export interface BeatOut {
   time: number
   bpm: number
   isDownbeat: boolean
+  /** How hard it hits, 0..1. */
+  strength: number
 }
 
 export interface WordOut {
   text: string
   start: number
   end: number
+  /** This word's own font, set in the Lyrics step. */
+  font?: string | null
+  /** Made big in the Lyrics step. */
+  big?: boolean
 }
 
 export interface AnalysisResult {
   id: string
   status: 'queued' | 'running' | 'done' | 'error'
   error: string | null
-  stage: 'beats' | 'vocals' | 'lyrics'
+  /** `model`: downloading the listening model (first time only). */
+  stage: 'beats' | 'vocals' | 'model' | 'lyrics'
   progress: number
   /** The song is usable, but something (usually lyrics) didn't work. */
   warning: string | null
@@ -316,6 +327,8 @@ export interface FinishedVideo {
   createdAt: string
   duration: number
   size: number
+  width: number
+  height: number
   lyrics: string
 }
 

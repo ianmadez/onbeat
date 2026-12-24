@@ -57,4 +57,20 @@ assert.deepEqual(joinSpans([[20, 30], [0, 5], [4, 8]]), [[0, 8], [20, 30]])
 const fixed = [w('FIXED', 11, 12)]
 const merged = addHeard(fixed, [[10, 20]], [w('fist', 11.2, 12), w('gone', 15, 16), w('new', 21, 22), w('early', 8, 9)])
 assert.deepEqual(merged.map((x) => x.text), ['early', 'FIXED', 'new'])
+// saved projects: what goes in comes out, and broken files don't crash the app
+const { addMoment, readProject } = await import('../src/lib/project.ts')
+const project = {
+  version: 1, audioId: 'abc', analysis: { bpm: 90, duration: 60, highlight: 4, beats: [{ time: 1, strength: 0.5 }] },
+  snippet: { start: 4, duration: 15 }, words: [{ text: 'hi', start: 5, end: 6, font: 'Anton', big: true }, w('you', 6, 7)],
+  beats: [1, 2], settled: [[3, 20]], voiced: [[4, 9]], selected: ['c1'], template: 'beat_cut', params: { cuts: 'auto' },
+  extras: { format: '16:9', palette: ['#FFFFFF', '', '#000000'], moments: { c1: [[1, 5]] }, shuffle: 2 }, language: 'es', hearing: 'best', step: 4,
+}
+assert.deepEqual(readProject(JSON.parse(JSON.stringify(project))), project)
+for (const bad of [null, 3, [], {}, { audioId: '' }]) assert.equal(readProject(bad), null)
+const thin = readProject({ audioId: 'x', step: 99, words: [{ text: 'a' }, null], extras: { palette: ['red'], format: '4:3', moments: { a: 'x' } } })
+assert.equal(thin.step, 5)
+assert.deepEqual([thin.words, thin.extras.palette, thin.extras.format, thin.extras.moments], [[], ['', '', ''], '9:16', { a: [] }])
+assert.deepEqual(addMoment([], 0.5, 60), [[0, 3]])
+assert.deepEqual(addMoment([[10, 14]], 14, 60), [[10, 16.5]])
+assert.deepEqual(addMoment([[10, 14]], 59, 60), [[10, 14], [57.5, 60]])
 console.log('lyrics-check: ok')

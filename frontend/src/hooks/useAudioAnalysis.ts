@@ -54,5 +54,11 @@ export function useAudioAnalysis() {
     setState({ stage: 'idle' })
   }, [])
 
-  return { state, start, reset }
+  /** Carry on with a song from a saved project. */
+  const restore = useCallback((asset: AssetRef, result: AnalysisResult) => {
+    run.current += 1
+    setState({ stage: 'done', asset, result })
+  }, [])
+
+  return { state, start, reset, restore }
 }

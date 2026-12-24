@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { PageActive } from '../../hooks/pageActive'
+import { useAutosave } from '../../hooks/useAutosave'
 import { useFonts } from '../../hooks/useFonts'
 import { useAudioAnalysis } from '../../hooks/useAudioAnalysis'
 import { useListening } from '../../hooks/useListening'
+import { useLooks } from '../../hooks/useLooks'
 import { useRenderJob } from '../../hooks/useRenderJob'
 import { useTimeline } from '../../hooks/useTimeline'
 import { ArrowRight, Check } from 'lucide-react'
 
 import { addHeard, covers, firstPart, joinSpans, mergePart, type Span } from '../../lib/lyrics'
-import { audioFileUrl, deleteFootage, errorText, fetchYouTube, footageFileUrl, footageThumbUrl, listFootage, listTemplates, uploadFootage } from '../../services/api'
+import { NO_EXTRAS, readProject, type Extras, type ProjectData } from '../../lib/project'
+import { audioFileUrl, deleteFootage, errorText, fetchYouTube, footageFileUrl, footageThumbUrl, listFootage, listTemplates, openProject, uploadFootage, type Hearing } from '../../services/api'
 import type { AssetRef, LyricPreset, TemplateInfo, WordOut } from '../../types/timeline'
 import { AudioTrimmer, type Snippet } from '../AudioTrimmer/AudioTrimmer'
 import { FootageInput } from '../FootageInput/FootageInput'
@@ -19,7 +22,7 @@ import { LyricEditor } from '../LyricEditor/LyricEditor'
 import { PresetPicker } from '../PresetPicker/PresetPicker'
 import { RenderExport } from '../RenderExport/RenderExport'
 import { ShaderBackdrop } from '../Common/ShaderBackdrop'
-import { LyricPreview } from '../Lyric/LyricPreview'
+import { LookView } from '../Lyric/LookView'
 import { PRESETS } from '../Lyric/presets'
 import { ReelsFrame } from '../Lyric/ReelsFrame'
 import { NavButton, StepShell } from './StepShell'
@@ -66,6 +69,10 @@ export function OnbeatWizard() {
     // Stretches of the song whose lyrics are settled: listened to, or typed by the artist.
     const [settled, setSettled] = useState<Span[]>([])
     const [voiced, setVoiced] = useState<Span[]>([])
+    const [extras, setExtras] = useState<Extras>(NO_EXTRAS)
+    const [language, setLanguage] = useState<string | null>(null)
+    const [hearing, setHearing] = useState<Hearing>('standard')
+    const [projectId, setProjectId] = useState<string | null>(null)
     const initializedFor = useRef<string | null>(null)
 
     const refreshFootage = useCallback(async () => {
@@ -82,8 +89,9 @@ export function OnbeatWizard() {
             .then((loaded) => {
                 setTemplates(loaded)
                 if (loaded.length > 0) {
-                    setTemplateName(loaded[0]!.name)
-                    setTemplateParams(defaultsFor(loaded[0]!))
+                    // a project opened meanwhile already chose
+                    setTemplateName((now) => now || loaded[0]!.name)
+                    setTemplateParams((now) => (Object.keys(now).length > 0 ? now : defaultsFor(loaded[0]!)))
                 }
             })
             .catch((err: unknown) => setTemplatesError(`Couldn’t load styles: ${errorText(err)}. Is Onbeat still running?`))
@@ -96,6 +104,7 @@ export function OnbeatWizard() {
     useEffect(() => {
         if (audio.state.stage === 'done' && initializedFor.current !== audio.state.asset.id) {
             initializedFor.current = audio.state.asset.id
+            setProjectId(crypto.randomUUID())
             setWordsAbs(audio.state.result.words)
             setBeatsAbs(audio.state.result.beats.map((b) => b.time))
             // a song Onbeat has heard before comes with its lyrics
@@ -123,18 +132,30 @@ export function OnbeatWizard() {
     const partEnd = snippet.start + snippet.duration
 
     /** Write out the chosen part, unless its lyrics are already there. */
-    const listenToPart = () => {
-        if (audio.state.stage !== 'done') return
-        if (covers(settled, snippet.start, partEnd)) {
+    const listenTo = (songId: string, start: number, end: number, done: Span[], how: { language: string | null; hearing: Hearing }) => {
+        if (covers(done, start, end)) {
             listening.stop()
             return
         }
-        const done = settled
-        void listening.listen(audio.state.asset.id, snippet.start, partEnd, (result) => {
+        void listening.listen(songId, { start, end, ...how }, (result) => {
             setWordsAbs((mine) => addHeard(mine, done, result.words))
             setVoiced(result.voiced)
             setSettled(joinSpans([...done, ...result.heard]))
         })
+    }
+    const listenToPart = () => {
+        if (audio.state.stage === 'done') listenTo(audio.state.asset.id, snippet.start, partEnd, settled, { language, hearing })
+    }
+    /** Another language or model means writing the lyrics out again. */
+    const changeHearing = (nextLanguage: string | null, nextHearing: Hearing) => {
+        if (nextLanguage === language && nextHearing === hearing) return
+        if (wordsAbs.length > 0 && !window.confirm('Onbeat will write the lyrics out again when you press Next. Your lyrics so far, with any fixes, are replaced. Carry on?')) return
+        listening.stop()
+        setLanguage(nextLanguage)
+        setHearing(nextHearing)
+        setWordsAbs([])
+        setSettled([])
+        setVoiced([])
     }
     const typeInstead = () => {
         listening.stop()
@@ -161,14 +182,16 @@ export function OnbeatWizard() {
             ...all.filter((b) => b >= partEnd),
         ])
 
+    const strengths = new Map((analysis?.beats ?? []).map((b) => [round2(b.time), b.strength]))
     const buildParams = (): Record<string, unknown> => ({
         ...templateParams,
+        ...extras,
         audio_id: audio.state.stage === 'done' ? audio.state.asset.id : undefined,
         target_duration: snippet.duration,
         audio_start: snippet.start,
         footage_ids: selected,
         words: wordsAbs.filter((w) => w.text.trim()),
-        beats: beatsAbs,
+        beats: beatsAbs.map((time) => ({ time, strength: strengths.get(round2(time)) ?? 0 })),
         bpm: analysis?.bpm ?? 0,
     })
 
@@ -199,9 +222,73 @@ export function OnbeatWizard() {
         setSettled([])
         setVoiced([])
         setBeatsAbs([])
+        setProjectId(null)
         initializedFor.current = null
         renderJob.reset()
         previewJob.reset()
+    }
+
+    // Projects save themselves: everything below goes to disk a moment after it changes.
+    const saved: ProjectData | null =
+        projectId && audio.state.stage === 'done'
+            ? {
+                  version: 1,
+                  audioId: audio.state.asset.id,
+                  analysis: {
+                      bpm: audio.state.result.bpm,
+                      duration: audio.state.result.duration,
+                      highlight: audio.state.result.highlight,
+                      beats: audio.state.result.beats.map((b) => ({ time: b.time, strength: b.strength })),
+                  },
+                  snippet,
+                  words: wordsAbs,
+                  beats: beatsAbs,
+                  settled,
+                  voiced,
+                  selected,
+                  template: templateName,
+                  params: templateParams,
+                  extras,
+                  language,
+                  hearing,
+                  step,
+              }
+            : null
+    const songName = audio.state.stage === 'done' ? audio.state.asset.filename.replace(/\.[^.]+$/, '') : ''
+    const saveState = useAutosave(projectId, saved ? JSON.stringify({ name: songName, data: saved }) : null)
+
+    const handleOpenProject = async (id: string) => {
+        const found = await openProject(id)
+        const data = readProject(found.data)
+        const song = (found.data as { song?: AssetRef }).song
+        if (!data || !song) throw new Error('That project can’t be opened.')
+        handleClearAudio()
+        initializedFor.current = song.id
+        const beats = data.analysis.beats.map((b, index) => ({ ...b, index, bpm: data.analysis.bpm ?? 0, isDownbeat: false }))
+        audio.restore(song, {
+            id: '', status: 'done', error: null, stage: 'beats', progress: 1, warning: null,
+            ...data.analysis, beats, words: [], heard: [], voiced: [],
+        })
+        setProjectId(id)
+        setSnippet(data.snippet)
+        setWordsAbs(data.words)
+        setBeatsAbs(data.beats)
+        setSettled(data.settled)
+        setVoiced(data.voiced)
+        setSelected(data.selected)
+        if (data.template) {
+            setTemplateName(data.template)
+            const template = templates.find((t) => t.name === data.template)
+            setTemplateParams({ ...(template ? defaultsFor(template) : {}), ...data.params })
+        }
+        setExtras(data.extras)
+        setLanguage(data.language)
+        setHearing(data.hearing)
+        // without its clips there's nothing past the Footage step
+        const at = data.selected.length === 0 ? Math.min(data.step, 2) : data.step
+        setStep(at)
+        // closed while it was still listening: pick that up again
+        if (at > 1) listenTo(song.id, data.snippet.start, data.snippet.start + data.snippet.duration, data.settled, data)
     }
 
     const canNext =
@@ -235,7 +322,7 @@ export function OnbeatWizard() {
             resetPreview()
             resetFinal()
             const [template, params] = JSON.parse(key) as [string, Record<string, unknown>]
-            const built = await generate({ template, params }, params['beats'] as number[])
+            const built = await generate({ template, params }, (params['beats'] as { time: number }[]).map((b) => b.time))
             if (!built || builtFor.current !== key) return
             const job = await render(built, 'preview')
             if (job && builtFor.current === key) pollPreview(job.id)
@@ -275,6 +362,13 @@ export function OnbeatWizard() {
     const previewPreset = (templateParams['lyric_preset'] as LyricPreset | undefined) ?? 'accent-build'
     const previewWords = wordsDisp.map((w) => w.text)
     const previewFootage = selected[0] ? { poster: footageThumbUrl(selected[0]), video: footageFileUrl(selected[0]) } : null
+    // Real renders of the looks; needs words, footage and the Style step open.
+    const lookParams = { ...buildParams(), lyric_preset: undefined, shuffle: 0 }
+    const { looks, working: looksWorking } = useLooks(
+        step >= 3 && wordsDisp.length > 0 && selected.length > 0 && templateName ? { template: templateName, params: lookParams } : null,
+        previewPreset,
+        step === 3 && view === 'make',
+    )
     const presetName = PRESETS.find((p) => p.id === previewPreset)?.name ?? ''
 
     return (
@@ -288,6 +382,11 @@ export function OnbeatWizard() {
                 </a>
 
                 <div className="flex flex-wrap items-center gap-3">
+                    {saveState && (
+                        <span role="status" className={`text-xs ${saveState === 'failed' ? 'text-amber-200' : 'text-zinc-500'}`}>
+                            {saveState === 'failed' ? 'Couldn’t save. Is Onbeat still open?' : saveState === 'saved' ? 'Saved' : 'Saving…'}
+                        </span>
+                    )}
                     <nav aria-label="Pages" className="flex rounded-xl bg-white/[0.04] p-1 text-sm ring-1 ring-white/10">
                         {([['make', 'Make a video'], ['videos', 'Finished videos']] as const).map(([id, label]) => (
                             <button
@@ -395,6 +494,8 @@ export function OnbeatWizard() {
                         onSnippet={setSnippet}
                         songDuration={songDuration}
                         voiced={voiced}
+                        listening={{ language, hearing, onChange: changeHearing }}
+                        onOpenProject={handleOpenProject}
                     />
                 </StepShell>
             )}
@@ -419,6 +520,8 @@ export function OnbeatWizard() {
                             onUpload={handleUploadFootage}
                             onFetchYouTube={handleFetchYouTube}
                             onDelete={handleDeleteFootage}
+                            moments={extras.moments}
+                            onMoments={(moments) => setExtras((e) => ({ ...e, moments }))}
                         />
                 </StepShell>
             )}
@@ -446,6 +549,10 @@ export function OnbeatWizard() {
                         onSelect={setTemplateName}
                         params={templateParams}
                         onParams={setTemplateParams}
+                        looks={looks}
+                        looksWorking={looksWorking}
+                        extras={extras}
+                        onExtras={(patch) => setExtras((e) => ({ ...e, ...patch }))}
                     />
                 </StepShell>
             )}
@@ -479,6 +586,7 @@ export function OnbeatWizard() {
                         songDuration={songDuration ?? partEnd}
                         warning={listening.state.warning}
                         onRetry={listenToPart}
+                        language={language}
                     />
                     )}
                 </StepShell>
@@ -499,6 +607,7 @@ export function OnbeatWizard() {
                         submitting={timeline.submitting && !!previewJob.job}
                         error={timeline.error}
                         onRebuild={() => void build(paramsKey)}
+                        onShuffle={() => setExtras((e) => ({ ...e, shuffle: e.shuffle + 1 }))}
                         onRender={() => {
                             if (timeline.timeline) {
                                 void render(timeline.timeline).then((job) => {
@@ -517,8 +626,8 @@ export function OnbeatWizard() {
                 <aside aria-label="Live preview" className="hidden xl:block">
                     <div className="sticky top-8 space-y-3">
                         <div className="rounded-[22px] bg-black p-2 shadow-[0_30px_60px_-30px_rgba(0,0,0,0.9)] ring-1 ring-white/15">
-                            <ReelsFrame className="rounded-2xl">
-                                <LyricPreview preset={previewPreset} fontFamily={previewFont} words={previewWords} bpm={analysis?.bpm} footage={previewFootage} />
+                            <ReelsFrame className="rounded-2xl" plain={extras.format !== '9:16'}>
+                                <LookView preset={previewPreset} video={looks[previewPreset]} fontFamily={previewFont} words={previewWords} bpm={analysis?.bpm} footage={previewFootage} palette={extras.palette} format={extras.format} />
                             </ReelsFrame>
                         </div>
                         <div className="flex items-center justify-between px-1 text-xs text-zinc-500">
@@ -526,10 +635,12 @@ export function OnbeatWizard() {
                                 <span className="text-zinc-300">{presetName}</span> ·{' '}
                                 <span style={{ fontFamily: `"${previewFont}"` }}>{previewFont}</span>
                             </span>
-                            <span>9:16</span>
+                            <span>{extras.format}</span>
                         </div>
                         <p className="px-1 text-xs leading-relaxed text-zinc-500">
-                            {previewWords.length
+                            {looks[previewPreset]
+                                ? 'Your own lyrics in this look, exactly as the export draws them.'
+                                : previewWords.length
                                 ? 'A sketch of your look. The real cuts and transitions show in the Export preview. The Reels overlay only marks the safe areas.'
                                 : listening.state.busy
                                   ? 'Sample lyrics while Onbeat writes out yours.'

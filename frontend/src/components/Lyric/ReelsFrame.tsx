@@ -14,6 +14,8 @@ interface ReelsFrameProps {
   caption?: string
   audio?: string
   className?: string
+  /** Just the video, without the app around it (square and wide videos). */
+  plain?: boolean
 }
 
 const stroke = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round' } as const
@@ -63,7 +65,9 @@ export function ReelsFrame({
   caption = 'new single out friday, lyrics on every beat',
   audio = 'Original audio',
   className = '',
+  plain = false,
 }: ReelsFrameProps) {
+  if (plain) return <div className={`lyric-frame relative overflow-hidden ${className}`}>{children}</div>
   return (
     <div className={`lyric-frame relative overflow-hidden ${className}`}>
       {children}

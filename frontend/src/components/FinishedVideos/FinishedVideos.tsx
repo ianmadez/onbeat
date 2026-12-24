@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { CircleAlert, Download, Play, Trash2, X } from 'lucide-react'
 
-import { deleteFinishedVideo, errorText, finishedThumbUrl, listFinishedVideos, renderDownloadUrl, renderVideoUrl } from '../../services/api'
+import { deleteFinishedVideo, errorText, finishedThumbUrl, listFinishedVideos, renderDownloadUrl } from '../../services/api'
 import type { FinishedVideo } from '../../types/timeline'
-import { VideoPlayer } from '../VideoPlayer/VideoPlayer'
+import { ExportedVideo } from '../VideoPlayer/ExportedVideo'
 import { Spinner } from '../Wizard/fields'
 import { NavButton } from '../Wizard/StepShell'
 
@@ -66,14 +66,11 @@ export function FinishedVideos({ onMake }: { onMake: () => void }) {
 
       {playing && (
         <div ref={playerRef} className="mb-6 flex flex-col items-center gap-4 rounded-2xl bg-white/[0.03] p-6 ring-1 ring-white/10">
-          <VideoPlayer key={playing.id} src={renderVideoUrl(playing.id)} poster={finishedThumbUrl(playing.id)} autoPlay />
+          <ExportedVideo key={playing.id} id={playing.id} width={playing.width} height={playing.height} autoPlay />
           <p className="text-center text-sm text-zinc-300">
             {playing.title} <span className="block text-xs text-zinc-500">{about(playing)}</span>
           </p>
           <div className="flex flex-wrap justify-center gap-2">
-            <a href={renderDownloadUrl(playing.id)} download className="btn-primary inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold">
-              <Download size={16} aria-hidden /> Download MP4
-            </a>
             <NavButton variant="ghost" onClick={() => setPlaying(null)}>
               <X size={16} aria-hidden /> Close
             </NavButton>
@@ -95,7 +92,7 @@ export function FinishedVideos({ onMake }: { onMake: () => void }) {
           {videos?.map((video) => (
             <li key={video.id} className={`overflow-hidden rounded-xl bg-white/[0.03] ${playing?.id === video.id ? 'ring-2 ring-blue' : 'ring-1 ring-white/10'}`}>
               <button type="button" onClick={() => setPlaying(video)} aria-label={`Play ${video.title}, ${when(video.createdAt)}`} className="group relative block aspect-[9/16] w-full bg-ink-3">
-                <img src={finishedThumbUrl(video.id)} alt="" loading="lazy" className="h-full w-full object-cover" onError={(e) => (e.currentTarget.style.visibility = 'hidden')} />
+                <img src={finishedThumbUrl(video.id)} alt="" loading="lazy" className="h-full w-full object-contain" onError={(e) => (e.currentTarget.style.visibility = 'hidden')} />
                 <span className="absolute inset-0 flex items-center justify-center">
                   <span className="rounded-full bg-ink/70 p-3 text-white ring-1 ring-white/20 transition group-hover:bg-blue">
                     <Play size={18} aria-hidden />

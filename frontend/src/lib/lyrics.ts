@@ -63,7 +63,7 @@ export function lyricLines(text: string): string[][] {
  * Put the edited part back into the whole song. Words outside the part are
  * kept, so moving the part later brings them back.
  */
-export function mergePart(all: TimedWord[], part: TimedWord[], start: number, end: number): TimedWord[] {
+export function mergePart<W extends TimedWord>(all: W[], part: W[], start: number, end: number): W[] {
   const before = all.filter((w) => w.end <= start)
   const after = all.filter((w) => w.start >= end && w.end > start)
   return [...before, ...part, ...after]
@@ -119,7 +119,7 @@ export function fromTaps(lines: string[][], taps: number[], end: number): TimedW
 }
 
 /** Everything a little earlier or later. */
-export function nudge(words: TimedWord[], by: number): TimedWord[] {
+export function nudge<W extends TimedWord>(words: W[], by: number): W[] {
   return words.map((w) => ({ ...w, start: round2(Math.max(0, w.start + by)), end: round2(Math.max(0.05, w.end + by)) }))
 }
 
