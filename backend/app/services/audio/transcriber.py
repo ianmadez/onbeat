@@ -12,7 +12,8 @@ Heavy models are imported inside the functions so importing the API stays fast.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+import threading
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path
 from typing import Callable
@@ -29,6 +30,13 @@ class Word:
     text: str
     start: float
     end: float
+    #: Set by the artist in the Lyrics step.
+    font: str | None = None
+    big: bool = False
+
+
+#: "Hearing" setting -> whisper model. ``best`` hears more and takes longer.
+HEARING = {"standard": "small", "best": "large-v3-turbo"}
 
 
 # ── models ─────────────────────────────────────────────────────────────────
@@ -68,8 +76,52 @@ def _device() -> tuple[str, str]:
     return "cpu", ""
 
 
-def _load_whisper(whisper_model: str | None, language: str | None):
+#: Download sizes in bytes, for the progress bar.
+MODEL_BYTES = {"small": 486_000_000, "small.en": 486_000_000, "large-v3-turbo": 1_622_000_000}
+
+
+def _fetch_model(name: str, on_download: Progress) -> None:
+    """Get a listening model that isn't on this computer yet, saying how far it is.
+
+    The download runs on its own thread, so ``on_download`` can raise to stop
+    waiting. What's already here is kept for the next try.
+    """
+    from faster_whisper.utils import _MODELS, download_model
+    from huggingface_hub import constants
+
+    try:
+        download_model(name, local_files_only=True)
+        return
+    except Exception:  # noqa: BLE001 - not here yet, or only partly
+        pass
+    folder = Path(constants.HF_HUB_CACHE) / f"models--{_MODELS[name].replace('/', '--')}" / "blobs"
+    failed: list[BaseException] = []
+
+    def run() -> None:
+        try:
+            download_model(name)
+        except BaseException as exc:  # noqa: BLE001 - handed to the waiting thread
+            failed.append(exc)
+
+    thread = threading.Thread(target=run, daemon=True, name="onbeat-model")
+    thread.start()
+    while thread.is_alive():
+        have = 0
+        for path in folder.glob("*"):
+            try:
+                have += path.stat().st_size
+            except OSError:  # renamed just now
+                pass
+        on_download(min(0.99, have / MODEL_BYTES.get(name, 486_000_000)))
+        thread.join(1.0)
+    if failed:
+        raise RuntimeError("Couldn't download the listening model. Check your internet connection and try again.") from failed[0]
+
+
+def _load_whisper(whisper_model: str | None, language: str | None, on_download: Progress | None = None):
     name = whisper_model or ("small.en" if language == "en" else "small")
+    if on_download:
+        _fetch_model(name, on_download)
     device, gpu = _device()
     try:
         return _whisper(name, device, compute_type_for(device, gpu))
@@ -111,6 +163,8 @@ def transcribe_words(
     *,
     start: float = 0.0,
     end: float = float("inf"),
+    on_language: Callable[[str], None] | None = None,
+    on_download: Progress | None = None,
 ) -> list[Word]:
     """Write out what's sung in ``[start, end]`` of the vocal stem, in song time."""
     y = voice.load_mono(audio_path)
@@ -119,7 +173,7 @@ def transcribe_words(
     spans = voice.windows(level, [(a, b) for a, b in regions if b - a > 0.3])
     if not spans:
         return []
-    model = _load_whisper(whisper_model, language)
+    model = _load_whisper(whisper_model, language, on_download)
     sr = voice.SR
 
     if language is None:
@@ -127,6 +181,8 @@ def transcribe_words(
         a, b = max(spans, key=lambda s: float(level[int(s[0] / voice.HOP) : int(s[1] / voice.HOP)].sum()))
         _, info = model.transcribe(y[int(a * sr) : int(b * sr)], temperature=0.0, max_new_tokens=1)
         language = info.language
+    if on_language:
+        on_language(language)
 
     segments: list[dict] = []
     seeds: list[list[Word]] = []
@@ -384,8 +440,8 @@ def slice_words(words: list[Word], start: float, duration: float) -> list[Word]:
     for w in words:
         if w.end > start and w.start < end_time:
             out.append(
-                Word(
-                    text=w.text,
+                replace(
+                    w,
                     start=max(0.0, w.start - start),
                     end=min(duration, w.end - start),
                 )

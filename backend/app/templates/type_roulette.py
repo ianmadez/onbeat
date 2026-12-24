@@ -37,7 +37,7 @@ class TypeRouletteTemplate:
         lines = lyric_line(snippet_words(ctx), max_words=most or 4)
         for line in lines:
             for word in line.words[1::2]:
-                word.font_family = accent
+                word.font_family = word.font_family or accent
         return assemble(ctx, lines, font_size=135, text_case="upper", max_words=most)
 
 

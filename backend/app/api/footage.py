@@ -5,13 +5,13 @@ from __future__ import annotations
 import asyncio
 from pathlib import Path
 
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, BackgroundTasks, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from ..core.config import get_settings
 from ..services import library, media
-from ..services.footage import downloader
+from ..services.footage import downloader, scan
 
 router = APIRouter(prefix="/api/footage", tags=["footage"])
 
@@ -26,7 +26,7 @@ async def list_footage() -> list[library.AssetRef]:
 
 
 @router.post("/upload", response_model=library.AssetRef)
-async def upload_footage(file: UploadFile = File(...)) -> library.AssetRef:
+async def upload_footage(later: BackgroundTasks, file: UploadFile = File(...)) -> library.AssetRef:
     settings = get_settings()
     suffix = Path(file.filename or "").suffix.lower()
     if suffix not in settings.footage_extensions:
@@ -49,16 +49,19 @@ async def upload_footage(file: UploadFile = File(...)) -> library.AssetRef:
         raise HTTPException(
             status_code=415, detail="That file has no video Onbeat can read. Try exporting it as an MP4."
         )
+    later.add_task(scan.scan_asset, record.id, record.path)
     return record
 
 
 @router.post("/youtube", response_model=library.AssetRef)
-async def ingest_youtube_footage(req: YouTubeIngestRequest) -> library.AssetRef:
+async def ingest_youtube_footage(req: YouTubeIngestRequest, later: BackgroundTasks) -> library.AssetRef:
     """Download a YouTube video via yt-dlp and register it in the footage library."""
     try:
-        return await asyncio.to_thread(downloader.download_youtube_video, req.url)
+        record = await asyncio.to_thread(downloader.download_youtube_video, req.url)
     except downloader.DownloadError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    later.add_task(scan.scan_asset, record.id, record.path)
+    return record
 
 
 @router.delete("/{asset_id}")

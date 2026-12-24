@@ -162,6 +162,9 @@ class LyricStyle(CamelModel):
         Literal["accent-build", "hero-word", "echo-stack", "confetti-type", "grain-stamp"]
         | None
     ) = None
+    #: ``[text, highlight, outline]`` as ``#RRGGBB``; an empty entry (or ``None``)
+    #: keeps the look's own colour.
+    palette: list[str] | None = None
 
 
 # ── Clips / tracks ----------------------------------------------------------
@@ -231,6 +234,8 @@ class LyricWord(CamelModel):
     end: float
     #: Font for this word only (``None`` = the track's font).
     font_family: str | None = None
+    #: The artist wants this word big (looks also pick held words themselves).
+    big: bool = False
 
 
 class LyricLine(CamelModel):

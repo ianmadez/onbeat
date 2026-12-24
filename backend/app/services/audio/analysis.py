@@ -25,9 +25,9 @@ from typing import Callable
 from .. import media
 from ...core.config import get_settings
 from . import voice
-from .beat_detector import detect_beats
+from .beat_detector import Beat, detect_beats
 from .separator import separate_vocals
-from .transcriber import Word, align_lyrics, transcribe_words
+from .transcriber import HEARING, Word, align_lyrics, transcribe_words
 
 Span = tuple[float, float]
 
@@ -54,7 +54,7 @@ class AnalysisJob:
     error: str | None = None
     #: What it's doing now: beats | vocals | lyrics.
     stage: str = "beats"
-    progress: float = 0.0  # within the lyrics stage
+    progress: float = 0.0  # within the lyrics or model stage
     #: Lyrics couldn't be written out; the song still works without them.
     warning: str | None = None
     cancelled: bool = False
@@ -145,22 +145,29 @@ def _update(asset_path: str, change: Callable[[dict], None]) -> dict:
         return song
 
 
+def _beats_json(beats: list[Beat]) -> list[dict]:
+    return [{"index": b.index, "time": b.time, "bpm": b.bpm, "strength": b.strength} for b in beats]
+
+
 def song_record(asset_path: str) -> dict:
     """The song's record; finds the beat and length the first time."""
     song = _read(_cache_path(asset_path))
     if song is not None:
+        if song["beats"] and "strength" not in song["beats"][0]:  # from before hits were measured
+            song["beats"] = _beats_json(detect_beats(asset_path)[0])
+            _save(asset_path, song)
         return song
     old = _read(_cache_path(asset_path, WHOLE_SONG_VERSION))
     if old is not None:
         whole = [[0.0, old["duration"]]]
         song = {**old, "highlight": None, "heard": whole, "separated": whole, "voiced": old.get("voiced", [])}
         _save(asset_path, song)
-        return song
+        return song_record(asset_path)
     beats, bpm = detect_beats(asset_path)
     times = [b.time for b in beats]
     highlight = voice.loudest(voice.loudness(voice.load_mono(asset_path)))
     song = {
-        "beats": [{"index": b.index, "time": b.time, "bpm": b.bpm} for b in beats],
+        "beats": _beats_json(beats),
         "bpm": bpm,
         "duration": media.duration(asset_path) or max(times, default=0.0),
         "highlight": max((t for t in times if t <= highlight), default=highlight),
@@ -174,6 +181,23 @@ def song_record(asset_path: str) -> dict:
 
 
 # ── listening to a part ────────────────────────────────────────────────────
+
+
+def lyrics_of(song: dict, language: str | None = None, hearing: str = "standard") -> dict:
+    """``heard``/``words``/``voiced`` for one language and hearing setting.
+
+    The usual setting lives in the record itself, others next to it, so
+    changing back and forth never listens twice. Picking the language that was
+    worked out anyway keeps those lyrics.
+    """
+    others = song.setdefault("others", {})
+    automatic = song if hearing == "standard" else others.get(f"auto|{hearing}")
+    if automatic and language and automatic.get("language") == language and f"{language}|{hearing}" not in others:
+        return automatic
+    if not language and hearing == "standard":
+        return song
+    empty = {"heard": [], "words": [], "voiced": []}
+    return others.setdefault(f"{language or 'auto'}|{hearing}", empty)
 
 
 def ensure_vocals(asset_path: str, start: float, end: float) -> Path:
@@ -239,7 +263,9 @@ def merge_words(old: list[dict], new: list[Word], start: float, end: float) -> l
     return sorted(out, key=lambda w: w["start"])
 
 
-def listen(asset_path: str, start: float, end: float, job: AnalysisJob) -> None:
+def listen(
+    asset_path: str, start: float, end: float, job: AnalysisJob, *, language: str | None = None, hearing: str = "standard"
+) -> None:
     """Write out the lyrics of ``[start, end]``; only the new bits take time."""
 
     def check() -> None:
@@ -247,23 +273,38 @@ def listen(asset_path: str, start: float, end: float, job: AnalysisJob) -> None:
             raise Cancelled
 
     def on_progress(value: float) -> None:
-        job.progress = value
+        job.stage, job.progress = "lyrics", value
+        check()
+
+    def on_download(value: float) -> None:
+        job.stage, job.progress = "model", value
         check()
 
     with _LISTENING:
         check()
-        job.song = song_record(asset_path)
+
+        def show(song: dict) -> None:
+            job.song = {**song, **{k: v for k, v in lyrics_of(song, language, hearing).items() if k in ("heard", "words", "voiced")}}
+
+        show(song_record(asset_path))
         a, b = max(0.0, start - EDGE), min(job.song["duration"], end + EDGE)
         for x, y in missing(job.song["heard"], a, b):
             job.stage, job.progress = "vocals", 0.0
             stem = ensure_vocals(asset_path, x, y)
             check()
-            job.stage = "lyrics"
+            job.stage, job.progress = "lyrics", 0.0
             more = _context(x, y)
-            words = transcribe_words(stem, start=max(0.0, x - more), end=y + more, on_progress=on_progress)
+            spoken: list[str] = []
+            words = transcribe_words(
+                stem, language, HEARING[hearing], start=max(0.0, x - more), end=y + more,
+                on_progress=on_progress, on_language=spoken.append, on_download=on_download,
+            )  # fmt: skip
             regions = voice.voiced_regions(voice.loudness(voice.load_mono(stem)))
 
-            def add(song: dict, x=x, y=y, words=words, regions=regions) -> None:
+            def add(record: dict, x=x, y=y, words=words, regions=regions, spoken=spoken) -> None:
+                song = lyrics_of(record, language, hearing)
+                if spoken:
+                    song["language"] = spoken[0]
                 song["words"] = merge_words(song["words"], words, x, y)
                 song["heard"] = union([*song["heard"], (x, y)])
                 song["voiced"] = [
@@ -273,7 +314,7 @@ def listen(asset_path: str, start: float, end: float, job: AnalysisJob) -> None:
                     if min(q, e) - max(p, s) > 0.3
                 ]
 
-            job.song = _update(asset_path, add)
+            show(_update(asset_path, add))
 
 
 def align_typed(asset_path: str, text: str, start: float, end: float, heard: list[Word], language: str | None) -> list[Word]:
@@ -282,6 +323,7 @@ def align_typed(asset_path: str, text: str, start: float, end: float, heard: lis
         source: str | Path = ensure_vocals(asset_path, start, end)
     except Exception:  # noqa: BLE001 - the full mix is harder to follow, but works
         source = asset_path
+    language = language or song_record(asset_path).get("language")
     return align_lyrics(source, text, start, end, heard, language)
 
 
@@ -318,10 +360,12 @@ def create_analysis_job(asset_path: str) -> str:
     return _start(work, "beats")
 
 
-def create_listen_job(asset_path: str, start: float, end: float) -> str:
+def create_listen_job(
+    asset_path: str, start: float, end: float, language: str | None = None, hearing: str = "standard"
+) -> str:
     def work(job: AnalysisJob) -> None:
         try:
-            listen(asset_path, start, end, job)
+            listen(asset_path, start, end, job, language=language, hearing=hearing)
         except Cancelled:
             pass
         except Exception as exc:  # noqa: BLE001

@@ -69,6 +69,9 @@ class ClipAsset:
     width: int = 0
     height: int = 0
     frame_rate: float = 30.0
+    #: Stretches of the clip to use (the artist's favourites, or the bits that
+    #: aren't black or blurred). Empty = anywhere.
+    spans: tuple[tuple[float, float], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -198,7 +201,7 @@ def _make_line(words: list[Word], index: int, prefix: str) -> LyricLine:
         text=" ".join(w.text for w in words),
         start=words[0].start,
         end=words[-1].end,
-        words=[LyricWord(text=w.text, start=w.start, end=w.end) for w in words],
+        words=[LyricWord(text=w.text, start=w.start, end=w.end, font_family=w.font, big=w.big) for w in words],
     )
 
 
@@ -281,10 +284,12 @@ def cut_slots(beat_grid: list[Beat], duration: float, cuts: str = "auto") -> lis
     """Split ``[0, duration]`` into shots that change on the beat.
 
     ``auto`` picks 1, 2, 4 or 8 beats per shot so shots last about a second
-    whatever the tempo. Stretches without beats still get cut at that pace.
+    whatever the tempo, and moves each cut to the hardest hit nearby.
+    Stretches without beats still get cut at that pace.
     """
     duration = max(duration, 1e-3)
-    beats = sorted({round(b.time, 4) for b in beat_grid if 0.0 <= b.time < duration})
+    hits = {round(b.time, 4): b.strength for b in beat_grid if 0.0 <= b.time < duration}
+    beats = sorted(hits)
     steps = [b - a for a, b in zip(beats, beats[1:]) if b - a > 0.05]
     interval = sorted(steps)[len(steps) // 2] if steps else 0.0
     every = CUT_OPTIONS.get(cuts)
@@ -292,8 +297,11 @@ def cut_slots(beat_grid: list[Beat], duration: float, cuts: str = "auto") -> lis
         every = next((n for n in (1, 2, 4) if n * interval >= AUTO_SHOT), 8)
     pace = every * interval if interval else NO_BEAT_SHOT
 
+    on = beats[::every] if interval else []
+    if cuts == "auto" and any(hits.values()):
+        on = hardest(beats, hits, pace)
     marks = [0.0]
-    for t in [*(beats[::every] if interval else []), duration]:
+    for t in [*on, duration]:
         hole = t - marks[-1]
         if hole > 2.5 * pace:  # no beats here: keep the pace going
             n = max(2, round(hole / pace))
@@ -306,11 +314,36 @@ def cut_slots(beat_grid: list[Beat], duration: float, cuts: str = "auto") -> lis
     return list(zip(marks, marks[1:]))
 
 
+def hardest(beats: list[float], hits: dict[float, float], pace: float) -> list[float]:
+    """Beats to cut on: about ``pace`` apart, each the hardest hit within reach."""
+    out: list[float] = []
+    last = 0.0
+    while True:
+        near = [b for b in beats if last + 0.55 * pace <= b <= last + 1.6 * pace]
+        if not near:
+            later = [b for b in beats if b > last + 1.6 * pace]
+            if not later:
+                return out
+            near = later[:1]
+        # close calls go to the beat that keeps the pace
+        last = max(near, key=lambda b: (round(hits[b] - 0.15 * abs(b - last - pace) / pace, 3), -b))
+        out.append(last)
+
+
+#: "Mix" when the hits are known: these on the hard ones, plain cuts on the rest.
+BIG_TRANSITIONS = tuple(t for t in TRANSITION_OPTIONS["mix"] if t)
+
+
 def pick_transition(
-    kind: str, index: int, left: float, right: float, length: float | None = None
+    kind: str, index: int, left: float, right: float, length: float | None = None, hard: int | None = None
 ) -> TransitionEffect | None:
-    """Transition for cut number ``index``, short enough for both shots."""
+    """Transition for cut number ``index``, short enough for both shots.
+
+    ``hard`` counts the hard hits so far; -1 is a softer hit, ``None`` unknown.
+    """
     options = TRANSITION_OPTIONS.get(kind, TRANSITION_OPTIONS["mix"])
+    if hard is not None and options is TRANSITION_OPTIONS["mix"]:
+        options, index = (BIG_TRANSITIONS, hard) if hard >= 0 else ((None,), 0)
     name = options[index % len(options)]
     if name is None:
         return None
@@ -319,6 +352,26 @@ def pick_transition(
     if seconds < 0.12:
         return None
     return TransitionEffect(type=name, duration=round(seconds, 3))
+
+
+def source_moment(asset: ClipAsset, length: float, step: float, base_in: float = 0.0) -> float:
+    """Where in the file a shot starts: ``step`` (0..1) of the way through the
+    stretches it may use, leaving a little either side for the transitions."""
+    lo, hi = EDGE, asset.duration - length - EDGE  # latest start inside the file
+    if hi <= lo:
+        return 0.0
+    rooms = [(max(lo, a), min(hi, b - length)) for a, b in asset.spans or ((0.0, asset.duration),)]
+    fitting = [(a, b) for a, b in rooms if b > a]
+    if not fitting:  # favourites shorter than the shot: centre it on one of them
+        a, b = asset.spans[min(len(asset.spans) - 1, int(step * len(asset.spans)))]
+        return min(hi, max(lo, (a + b - length) / 2))
+    total = sum(b - a for a, b in fitting)
+    at = (base_in + step * total) % total
+    for a, b in fitting:
+        if at <= b - a:
+            return a + at
+        at -= b - a
+    return fitting[-1][1]
 
 
 def footage_track(ctx: "TemplateContext", *, default_transition: str = "mix") -> ClipTrack:
@@ -336,20 +389,29 @@ def footage_track(ctx: "TemplateContext", *, default_transition: str = "mix") ->
     length = _number(p.get("transition_duration"), 0.5)
     assets = list(ctx.footage_clips) or [ClipAsset(id="fallback", path="", duration=0.0)]
 
+    shuffle = int(_number(p.get("shuffle"), 0))
+    strength = {round(b.time, 4): b.strength for b in beats}
+    cut_hits = [strength.get(round(end, 4), 0.0) for _, end in slots[:-1]]
+    # the harder 60% or so get a moving transition; all alike = all of them
+    middle = sorted(cut_hits)[int(len(cut_hits) * 0.4)] if any(cut_hits) else None
+    if middle == max(cut_hits, default=0.0):
+        middle = -1.0 if middle else None
+    hard_ones = 0
+
     clips: list[Clip] = []
     for i, (start, end) in enumerate(slots):
         k = i % len(assets)
         asset = assets[k]
-        # leave a little either side for the transition to eat into
-        spare = asset.duration - (end - start) - 2 * EDGE
-        source_in = 0.0
-        if spare > 0:
-            step = ((i // len(assets) + 1) * GOLDEN_RATIO + k * 0.37) % 1.0
-            source_in = EDGE + (base_in + step * spare) % spare
+        step = ((i // len(assets) + 1) * GOLDEN_RATIO + k * 0.37 + shuffle * 0.2763932) % 1.0
+        source_in = source_moment(asset, end - start, step, base_in)
         transition = None
         if i < len(slots) - 1:
             nxt = slots[i + 1]
-            transition = pick_transition(kind, i, end - start, nxt[1] - nxt[0], length)
+            hard = None
+            if middle is not None:
+                hard = hard_ones if cut_hits[i] > middle else -1
+                hard_ones += hard >= 0
+            transition = pick_transition(kind, i, end - start, nxt[1] - nxt[0], length, hard)
         clips.append(
             footage_clip(
                 asset,

@@ -132,6 +132,8 @@ def plan_render(
     width, height = timeline.scene_size(scene)
     if quality == "preview":
         width, height = width // 2, height // 2
+    elif quality == "look":
+        width, height = width // 4, height // 4
     return RenderPlan(
         timeline=timeline,
         scene=scene,

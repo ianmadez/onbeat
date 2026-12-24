@@ -147,6 +147,7 @@ def delete_asset(kind: str, asset_id: str) -> bool:
     Path(record.path).unlink(missing_ok=True)
     _record_path(kind, asset_id).unlink(missing_ok=True)
     thumb_path(asset_id).unlink(missing_ok=True)
+    (get_settings().cache_dir / "scans" / f"{asset_id}.json").unlink(missing_ok=True)
     return True
 
 

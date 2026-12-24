@@ -118,7 +118,7 @@ def final_command(
     if bed is not None and not bed.muted:
         graph += f";[1:a:0]{audio_chain(bed, seconds)}[a]"
         maps += ["-map", "[a]", "-c:a", "aac", "-b:a", "192k", "-ar", "48000"]
-    draft = quality == "preview"
+    draft = quality != "final"
     return [
         *cmd,
         "-filter_complex", graph, *maps,

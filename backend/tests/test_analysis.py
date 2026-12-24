@@ -35,8 +35,10 @@ class FakeSong:
         self.separated.append(len(voice.load_mono(part)) / SR)
         return part
 
-    def transcribe(self, stem, *, start, end, on_progress):
+    def transcribe(self, stem, language=None, model=None, *, start, end, on_progress, on_language, on_download):
         self.asked.append((start, end))
+        self.how = (language, model)
+        on_language(language or "en")
         on_progress(1.0)
         return [T.Word(f"w{i}", i + 0.1, i + 0.9) for i in range(5, 55) if i + 0.9 > start and i + 0.1 < end]
 
@@ -161,6 +163,52 @@ def test_song_step_over_http(song):
         assert bad["status"] == "done" and "type them" in bad["warning"] and bad["heard"] == [[19, 36]]
         again = _wait(client, client.post(f"/api/audio/{up['id']}/listen", json={"start": 40, "end": 50}).json())
         assert again["warning"] is None and again["heard"] == [[19, 36], [39, 51]]
+
+
+def test_language_and_hearing_have_their_own_lyrics(song):
+    first = _listen(song, 20, 35)
+    job = analysis.AnalysisJob(id="t")
+    analysis.listen(song.path, 20, 30, job, language="es", hearing="best")
+    assert song.how == ("es", "large-v3-turbo") and job.song["heard"] == [[19.0, 31.0]]
+    assert len(song.separated) == 1, "the voice doesn't need separating again"
+    before = len(song.asked)
+    again = _listen(song, 20, 35)
+    assert again.song["words"] == first.song["words"] and len(song.asked) == before
+    analysis.listen(song.path, 20, 35, analysis.AnalysisJob(id="t"), language="en")
+    assert len(song.asked) == before, "English is what it heard anyway"
+
+
+def test_typed_lyrics_use_the_language_that_was_heard(song):
+    with patch.object(analysis, "transcribe_words", side_effect=lambda *a, on_language, **k: on_language("fr") or []):
+        _listen(song, 20, 30)
+    with patch.object(analysis, "align_lyrics", return_value=[]) as align:
+        analysis.align_typed(song.path, "bonjour", 20, 30, [], None)
+    assert align.call_args.args[5] == "fr"
+
+
+def test_beats_know_how_hard_they_hit(tmp_path):
+    from app.services.audio.beat_detector import detect_beats
+
+    rng = np.random.default_rng(1)
+    y = np.zeros(22050 * 12, dtype="float32")
+    for i in range(24):  # 120 BPM, every fourth hit much louder
+        a = int(i * 0.5 * 22050)
+        burst = rng.normal(size=2000) * np.exp(-np.arange(2000) / 300)
+        y[a : a + 2000] += (0.9 if i % 4 == 0 else 0.15) * burst[: len(y[a : a + 2000])]
+    sf.write(tmp_path / "x.wav", y, 22050)
+    beats, bpm = detect_beats(tmp_path / "x.wav")
+    assert bpm == pytest.approx(120, rel=0.05)
+    loud = [b.strength for b in beats if abs(b.time / 2 - round(b.time / 2)) < 0.05]
+    soft = [b.strength for b in beats if abs(b.time / 2 - round(b.time / 2)) > 0.1]
+    assert min(loud) > max(soft) and max(loud) <= 1
+
+
+def test_records_from_before_hits_were_measured_get_them(song):
+    record = analysis.song_record(song.path)
+    for b in record["beats"]:
+        del b["strength"]
+    analysis._save(song.path, record)
+    assert "strength" in analysis.song_record(song.path)["beats"][0] and song.beats.call_count == 2
 
 
 def test_missing_and_union():
@@ -311,3 +359,41 @@ def test_pasted_whole_song_keeps_repeated_hooks_in_their_own_place():
     ):
         got = T.rough_times(lines, 0.0, at + 5, heard, region)
         assert max(abs(a.start - b.start) for a, b in zip(got, sung)) < 2.5
+
+
+def test_a_model_download_says_how_far_it_is(tmp_path, monkeypatch):
+    import time
+
+    import faster_whisper.utils as fw
+    from huggingface_hub import constants
+
+    from app.services.audio import transcriber as T
+
+    monkeypatch.setattr(constants, "HF_HUB_CACHE", str(tmp_path))
+    blobs = tmp_path / "models--Systran--faster-whisper-small" / "blobs"
+    blobs.mkdir(parents=True)
+    here = []
+
+    def fake(name, local_files_only=False):
+        if local_files_only and not here:
+            raise FileNotFoundError
+        if not local_files_only:
+            (blobs / "x.incomplete").write_bytes(b"0" * 500)
+            time.sleep(1.3)
+            here.append(name)
+
+    monkeypatch.setattr(fw, "download_model", fake)
+    monkeypatch.setitem(T.MODEL_BYTES, "small", 1000)
+    seen = []
+    T._fetch_model("small", seen.append)
+    assert here == ["small"] and seen[-1] == 0.5
+    seen.clear()
+    T._fetch_model("small", seen.append)
+    assert seen == [], "already here"
+
+    def broken(name, local_files_only=False):
+        raise OSError("offline")
+
+    monkeypatch.setattr(fw, "download_model", broken)
+    with pytest.raises(RuntimeError, match="internet"):
+        T._fetch_model("small", seen.append)

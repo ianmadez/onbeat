@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import subprocess
 from pathlib import Path
+from typing import Literal
 
 from fastapi import APIRouter, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
@@ -11,7 +13,7 @@ from pydantic import BaseModel, Field
 
 from ..core.config import get_settings
 from ..models.timeline import CamelModel
-from ..services import library
+from ..services import library, media
 from ..services.audio import analysis
 from ..services.audio.transcriber import Word
 
@@ -23,6 +25,9 @@ class ListenRequest(CamelModel):
 
     start: float = Field(ge=0)
     end: float
+    #: Two-letter code; ``None`` works it out from the singing.
+    language: str | None = Field(default=None, pattern=r"^[a-z]{2,3}$")
+    hearing: Literal["standard", "best"] = "standard"
 
 
 class BeatOut(CamelModel):
@@ -30,6 +35,7 @@ class BeatOut(CamelModel):
     time: float
     bpm: float
     is_downbeat: bool = False
+    strength: float = 0.0
 
 
 class WordOut(CamelModel):
@@ -96,7 +102,31 @@ async def listen_to_part(asset_id: str, req: ListenRequest) -> AnalysisResult:
     path = _song_path(asset_id)
     if req.end - req.start < 0.2:
         raise HTTPException(status_code=400, detail="That part of the song is too short")
-    return _to_result(analysis.create_listen_job(path, req.start, req.end))
+    return _to_result(analysis.create_listen_job(path, req.start, req.end, req.language, req.hearing))
+
+
+class HearingInfo(CamelModel):
+    """Is the better listening model a good idea on this computer?"""
+
+    gpu: str | None = None
+    memory_gb: float = 0.0
+    recommended: Literal["standard", "best"] = "standard"
+
+
+@router.get("/hearing", response_model=HearingInfo)
+async def hearing_info() -> HearingInfo:
+    return await asyncio.to_thread(_hearing_info)
+
+
+def _hearing_info() -> HearingInfo:
+    # nvidia-smi answers at once; importing torch to ask takes seconds
+    try:
+        out = media.run(["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader,nounits"], timeout=10)
+        name, memory = out.stdout.strip().splitlines()[0].rsplit(",", 1)
+        gb = round(float(memory) / 1024, 1)
+    except (OSError, ValueError, IndexError, subprocess.TimeoutExpired):
+        return HearingInfo()
+    return HearingInfo(gpu=name.strip(), memory_gb=gb, recommended="best" if gb >= 5.5 else "standard")
 
 
 @router.post("/analyze/{job_id}/cancel", status_code=204)

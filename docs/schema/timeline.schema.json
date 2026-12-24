@@ -376,6 +376,21 @@
           ],
           "default": null,
           "title": "Preset"
+        },
+        "palette": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Palette"
         }
       },
       "title": "LyricStyle",
@@ -443,6 +458,11 @@
           ],
           "default": null,
           "title": "Fontfamily"
+        },
+        "big": {
+          "default": false,
+          "title": "Big",
+          "type": "boolean"
         }
       },
       "required": [

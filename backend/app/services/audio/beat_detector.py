@@ -20,6 +20,8 @@ class Beat:
     time: float
     bpm: float
     is_downbeat: bool = False
+    #: How hard it hits, 0..1 (0 = not measured).
+    strength: float = 0.0
 
 
 def detect_beats(
@@ -33,13 +35,30 @@ def detect_beats(
     import librosa
 
     y, rate = librosa.load(str(audio_path), sr=sr)
-    tempo, beat_frames = librosa.beat.beat_track(y=y, sr=rate, units="frames")
+    onsets = librosa.onset.onset_strength(y=y, sr=rate)
+    tempo, beat_frames = librosa.beat.beat_track(onset_envelope=onsets, sr=rate, units="frames")
     bpm = float(tempo[0] if hasattr(tempo, "__len__") else tempo)
     beat_times = librosa.frames_to_time(beat_frames, sr=rate)
     return [
-        Beat(index=index, time=float(time), bpm=bpm)
-        for index, time in enumerate(beat_times)
+        Beat(index=index, time=float(time), bpm=bpm, strength=strength)
+        for index, (time, strength) in enumerate(zip(beat_times, beat_strengths(onsets, librosa.feature.rms(y=y)[0], beat_frames)))
     ], bpm
+
+
+def beat_strengths(onsets, loudness, frames, reach: int = 3) -> list[float]:
+    """How hard each beat hits, against the song's hardest: a sharp attack
+    within ~70 ms that's also loud."""
+    import numpy as np
+
+    if len(frames) == 0:
+        return []
+
+    def peak(curve, f: int) -> float:
+        return float(np.max(curve[max(0, f - reach) : f + reach + 1], initial=0.0))
+
+    peaks = [(peak(onsets, f) * peak(loudness, f)) ** 0.5 for f in map(int, frames)]
+    top = float(np.percentile(peaks, 95)) or 1.0
+    return [round(min(1.0, p / top), 3) for p in peaks]
 
 
 def slice_beats(beats: list[Beat], start: float, duration: float) -> list[Beat]:
@@ -58,6 +77,7 @@ def slice_beats(beats: list[Beat], start: float, duration: float) -> list[Beat]:
                     time=max(0.0, t),
                     bpm=beat.bpm,
                     is_downbeat=beat.is_downbeat,
+                    strength=beat.strength,
                 )
             )
     return out

@@ -214,3 +214,37 @@ def test_a_video_deleted_by_hand_drops_off_the_list(client, files):
     _, final = _render(client, song, [clip], quality="final")
     Path(final["outputPath"]).unlink()
     assert final["id"] not in [v["id"] for v in client.get("/api/render").json()]
+
+
+@pytest.mark.parametrize(("shape", "size"), [("1:1", (1080, 1080)), ("16:9", (1920, 1080))])
+def test_square_and_wide_videos_and_their_cover(client, files, shape, size):
+    song = _upload(client, "audio", files["song"]).json()["id"]
+    clip = _upload(client, "footage", files["video"]).json()["id"]
+    _, job = _render(client, song, [clip], quality="final", format=shape)
+    assert job["status"] == "done", job["error"]
+    info = media.probe_video(job["outputPath"])
+    assert (info.width, info.height) == size
+    listed = next(v for v in client.get("/api/render").json() if v["id"] == job["id"])
+    assert (listed["width"], listed["height"]) == size
+    r = client.get(f"/api/render/{job['id']}/cover", params={"at": 99})
+    assert r.status_code == 200 and r.content[:2] == b"\xff\xd8" and "cover.jpg" in r.headers["content-disposition"]
+
+
+def test_look_previews_are_real_and_remembered(client, files):
+    clip = _upload(client, "footage", files["video"]).json()["id"]
+    params = {
+        "footage_ids": [clip], "audio_start": 1, "target_duration": 8, "lyric_preset": "hero-word",
+        "words": [{"text": "HELLO", "start": 4, "end": 5}], "beats": [i * 0.5 for i in range(20)], "bpm": 120,
+    }  # fmt: skip
+    first = client.post("/api/timeline/look", json={"template": "beat_cut", "params": params})
+    assert first.status_code == 200, first.text
+    url = f"/api/timeline/look/{first.json()['id']}"
+    assert client.get(url).content[4:8] == b"ftyp"
+    path = next((get_settings().cache_dir / "looks").glob(f"{first.json()['id']}.mp4"))
+    made = path.stat().st_mtime_ns
+    assert media.probe_video(path).width == 270 and media.duration(path) == pytest.approx(3, abs=0.1)
+    assert client.post("/api/timeline/look", json={"template": "beat_cut", "params": params}).json() == first.json()
+    assert path.stat().st_mtime_ns == made
+    other = client.post("/api/timeline/look", json={"template": "beat_cut", "params": {**params, "palette": ["#FF0000", "", ""]}}).json()
+    assert other != first.json()
+    assert client.get("/api/timeline/look/..%2Fx").status_code == 404

@@ -38,6 +38,8 @@ class W:
     index: int  # global word index (seeds jitter/colour)
     joined: bool = False  # second half of a split word: no space before it
     font: str | None = None  # this word's own font (None = the track's)
+    big: bool = False  # the artist made it big
+    scale: float = 1.0  # drawn this much larger than the words around it
 
     @property
     def held(self) -> float:
@@ -91,12 +93,12 @@ def _split_words(words: list[W]) -> list[W]:
     for w in words:
         parts = split_compound(w.text)
         if parts is None:
-            out.append(W(w.text, w.start, w.end, len(out), font=w.font))
+            out.append(W(w.text, w.start, w.end, len(out), font=w.font, big=w.big))
             continue
         share = syllables(parts[0]) / max(1, syllables(parts[0]) + syllables(parts[1]))
         mid = w.start + (w.end - w.start) * share
-        out.append(W(parts[0], w.start, mid, len(out), font=w.font))
-        out.append(W(parts[1], mid, w.end, len(out), joined=True, font=w.font))
+        out.append(W(parts[0], w.start, mid, len(out), font=w.font, big=w.big))
+        out.append(W(parts[1], mid, w.end, len(out), joined=True, font=w.font, big=w.big))
     return out
 
 
@@ -146,7 +148,7 @@ def phrases_of(
         for w in src:
             text = _clean(w.text)
             if text:
-                words.append(W(text, w.start + offset, w.end + offset, len(words), font=w.font_family))
+                words.append(W(text, w.start + offset, w.end + offset, len(words), font=w.font_family, big=w.big))
 
     # Words that overlap (hand-edited or misheard times) end where the next starts.
     for w, following in zip(words, words[1:]):
@@ -196,7 +198,7 @@ def seeded(index: int, salt: str = "") -> float:
 def is_emphasis(w: W, phrase: Phrase) -> bool:
     """A word the singer leans on: held long, or a long word at a phrase end."""
     last = w is phrase.words[-1]
-    return w.held >= 0.45 or (len(w.text) >= 6 and w.held >= 0.3) or (last and w.held >= 0.3)
+    return w.big or w.held >= 0.45 or (len(w.text) >= 6 and w.held >= 0.3) or (last and w.held >= 0.3)
 
 
 # ── measuring ──────────────────────────────────────────────────────────────
@@ -288,7 +290,7 @@ class Measure:
     def size_for(self, w: W, size: float) -> float:
         """``\\fs`` giving this word's font the same letter size as the rest."""
         other = self.of(w)
-        return size if other is self else size * self.em_ratio / (other.em_ratio or 1.0)
+        return w.scale * (size if other is self else size * self.em_ratio / (other.em_ratio or 1.0))
 
     def word(self, w: W, text: str, size: float, bold: bool = False) -> float:
         return self.of(w).width(text, self.size_for(w, size), bold=bold)
@@ -296,7 +298,7 @@ class Measure:
     def fs(self, w: W, size: float) -> str:
         """Font tags for one word at ``size``."""
         name = f"\\fn{self.names.get(w.font, w.font)}" if w.font and self.of(w) is not self else ""
-        return f"{name}\\fs{self.size_for(w, size):.0f}"
+        return f"{name}\\fs{round(self.size_for(w, size), 1):g}"
 
 
 def fit(m: Measure, text: str, target_w: float, lo: float, hi: float, bold: bool = False) -> float:
@@ -360,16 +362,16 @@ def ts(seconds: float) -> str:
     return f"{h}:{m:02d}:{s:02d}.{cs:02d}"
 
 
-def shift_y(tags: str, dy: float) -> str:
-    """Move positioned tags (``\\pos``, ``\\org``, ``\\clip``) down by ``dy``."""
+def shift(tags: str, dx: float, dy: float) -> str:
+    """Move positioned tags (``\\pos``, ``\\org``, ``\\clip``) by ``dx``, ``dy``."""
     tags = re.sub(
         r"\\(pos|org)\((-?[\d.]+),(-?[\d.]+)\)",
-        lambda m: f"\\{m[1]}({m[2]},{float(m[3]) + dy:.0f})",
+        lambda m: f"\\{m[1]}({float(m[2]) + dx:.0f},{float(m[3]) + dy:.0f})",
         tags,
     )
     return re.sub(
         r"\\clip\((-?[\d.]+),(-?[\d.]+),(-?[\d.]+),(-?[\d.]+)\)",
-        lambda m: f"\\clip({m[1]},{float(m[2]) + dy:.0f},{m[3]},{float(m[4]) + dy:.0f})",
+        lambda m: f"\\clip({float(m[1]) + dx:.0f},{float(m[2]) + dy:.0f},{float(m[3]) + dx:.0f},{float(m[4]) + dy:.0f})",
         tags,
     )
 
@@ -384,9 +386,10 @@ class Events:
     KICK = 8  # percent, upwards
     KICK_IN_MS, KICK_OUT_MS = 45, 170
 
-    def __init__(self, beats: list[float] | None = None, dy: float = 0.0) -> None:
+    def __init__(self, beats: list[float] | None = None, dy: float = 0.0, dx: float = 0.0) -> None:
         self.lines: list[str] = []
         self.dy = dy  # moves the whole look up or down
+        self.dx = dx  # centres it in wide videos
         self.beats = sorted(beats or [])
 
     @staticmethod
@@ -413,8 +416,9 @@ class Events:
     ) -> None:
         if end - start < 0.01:
             return
-        if self.dy and not pinned:
-            tags = shift_y(tags, self.dy)
+        dy = 0.0 if pinned else self.dy
+        if self.dx or dy:
+            tags = shift(tags, self.dx, dy)
         if kick and self.beats:
             tags += self.kicks(start, end, text)
         self.lines.append(
@@ -514,15 +518,50 @@ def row_x(widths: list[float], row: list[int], space: Gaps, canvas_w: float, ali
 Ctx = tuple[LyricStyle, int, int, Measure, float]  # style, W, H, measure, offset
 
 
+def picked(style: LyricStyle) -> tuple[str, str, str]:
+    """The artist's ``(text, highlight, outline)``, ``""`` where the look decides."""
+    chosen = [c if re.fullmatch(r"#[0-9A-Fa-f]{6}", c or "") else "" for c in (style.palette or [])]
+    text, highlight, outline = (chosen + ["", "", ""])[:3]
+    if not highlight and style.highlight_color.upper() != "#00E5FF":
+        highlight = style.highlight_color
+    return text, highlight, outline
+
+
 def _outline(style: LyricStyle, bord: float = 4, shad: float = 3) -> str:
-    return f"\\bord{bord:g}\\shad{shad:g}\\3c{col(style.outline_color)}\\4c&H000000&\\4a&H60&"
+    return f"\\bord{bord:g}\\shad{shad:g}\\3c{col(picked(style)[2] or style.outline_color)}\\4c&H000000&\\4a&H60&"
+
+
+def _edge(style: LyricStyle, size: float) -> str:
+    """Looks drawn without an outline get one when the artist picks its colour."""
+    outline = picked(style)[2]
+    return f"\\bord{max(2.0, min(8.0, size * 0.035)):.1f}\\3c{col(outline)}" if outline else "\\bord0"
+
+
+#: How much larger a word the artist made big is, in looks without a hero.
+BIG = 1.35
+
+
+def grow_big(ph: Phrase) -> None:
+    for w in ph.words:
+        w.scale = BIG if w.big else 1.0
+
+
+def row_tops(ph: Phrase, rows: list[list[int]], top: float, line_h: float) -> list[float]:
+    """Bottom of each row; rows with a big word in them are taller."""
+    out = []
+    for row in rows:
+        top += line_h * max((ph.words[i].scale for i in row), default=1.0)
+        out.append(top)
+    return out
 
 
 def accent_build(track: LyricTrack, ctx: Ctx, ev: Events) -> None:
     """Judy: sentence case, top third, newest word in the accent colour."""
     style, cw, ch, m, off = ctx
-    accent = style.highlight_color if style.highlight_color.upper() != "#00E5FF" else GOLD
+    text_col, accent, _ = picked(style)
+    text_col, accent = text_col or style.color, accent or GOLD
     for ph in phrases_of(track, max_words=6, offset=off):
+        grow_big(ph)
         texts = [cased(w.text, style) for w in ph.words]
         size = fit(m, joined_text(ph.words, texts), cw * 0.84 * 1.5, cw * 0.07, cw * 0.12) * user_scale(style)
         size = shrink(m, ph.words, texts, size, cw * 0.84, layout=balanced_two)
@@ -530,17 +569,15 @@ def accent_build(track: LyricTrack, ctx: Ctx, ev: Events) -> None:
         space = m.width(" ", size) or size * 0.28
         rows = balanced_two(widths, gaps(ph.words, space), cw * 0.84)
         line_h = size * 1.25 * (style.leading or 1.0)
-        top = ch * 0.17
-        for r, row in enumerate(rows):
+        for row, base_y in zip(rows, row_tops(ph, rows, ch * 0.17, line_h)):
             xs = row_x(widths, row, gaps(ph.words, space), cw, "center", 0)
-            base_y = top + (r + 1) * line_h
             for i, x in zip(row, xs):
                 w = ph.words[i]
                 y = base_y + (seeded(root(ph.words, i).index, "jy") - 0.5) * 6
                 nxt = ph.words[i + 1].start if i + 1 < len(ph.words) else ph.show_until
                 pos = f"\\an1\\pos({x:.0f},{y:.0f}){m.fs(w, size)}{_outline(style)}"
                 ev.add(w.start, nxt, f"{pos}\\1c{col(accent)}\\fad(60,0)\\fscx112\\fscy112\\t(0,120,\\fscx100\\fscy100)", texts[i])
-                ev.add(nxt, ph.show_until, f"{pos}\\1c{col(style.color)}", texts[i])
+                ev.add(nxt, ph.show_until, f"{pos}\\1c{col(text_col)}", texts[i])
 
 
 def _line_block(ph: Phrase, ctx: Ctx, ev: Events, *, size: float, top: float, tilt: float,
@@ -566,7 +603,7 @@ def _line_block(ph: Phrase, ctx: Ctx, ev: Events, *, size: float, top: float, ti
             fill = last_col if (last_col and i == len(ph.words) - 1) else base_col
             tags = (
                 f"\\an1\\pos({x:.0f},{y:.0f})\\org({org[0]:.0f},{org[1]:.0f})\\frz{tilt:.1f}"
-                f"\\fax{-tilt / 60:.3f}\\b1\\i{int(italic)}{m.fs(w, size)}\\bord0\\shad4\\4a&H70&"
+                f"\\fax{-tilt / 60:.3f}\\b1\\i{int(italic)}{m.fs(w, size)}{_edge(style, size)}\\shad4\\4a&H70&"
             )
             spans = [(w.start, ph.show_until)] if segments is None else segments(w)
             for start, end in spans:
@@ -582,7 +619,7 @@ def _hero(w: W, until: float, ctx: Ctx, ev: Events, colour: str, alt: str, y: fl
     text = cased(w.text, style, force_upper=True)
     probe = 100.0
     size = min(ch * 0.2, probe * cw * 0.82 / max(1.0, m.word(w, text, probe, bold=True)))
-    base = f"\\an5\\pos({cw / 2:.0f},{y:.0f})\\b1{m.fs(w, size)}\\fscy115\\bord0\\shad0"
+    base = f"\\an5\\pos({cw / 2:.0f},{y:.0f})\\b1{m.fs(w, size)}\\fscy115{_edge(style, size)}\\shad0"
     start = w.start
     if glitch:
         bands = 4
@@ -590,7 +627,7 @@ def _hero(w: W, until: float, ctx: Ctx, ev: Events, colour: str, alt: str, y: fl
         for b in range(bands):
             dx = (20 if b % 2 else -20) * (1 + seeded(w.index * 7 + b, "gx"))
             clip = f"\\clip(0,{top + b * h:.0f},{cw},{top + (b + 1) * h:.0f})"
-            pos = f"\\an5\\pos({cw / 2 + dx:.0f},{y:.0f})\\b1{m.fs(w, size)}\\fscy115\\bord0\\shad0"
+            pos = f"\\an5\\pos({cw / 2 + dx:.0f},{y:.0f})\\b1{m.fs(w, size)}\\fscy115{_edge(style, size)}\\shad0"
             ev.add(start, start + 0.1, f"{pos}{clip}\\1c{col(alt if b % 2 else colour)}", text, layer=3, kick=False)
         start += 0.1
     ev.add(start, until, f"{base}\\1c{col(colour)}\\fscx104\\t(0,140,\\fscx100)", text, layer=3, kick=False)
@@ -601,14 +638,17 @@ def _running_caption(ph: Phrase, upto: int, start: float, end: float, ctx: Ctx, 
     style, cw, *_ = ctx
     text = joined_text(ph.words[: upto + 1], [cased(w.text, style, force_upper=True) for w in ph.words[: upto + 1]])
     size = fit(ctx[3], text, cw * 0.8, cw * 0.045, cw * 0.06, bold=True)
-    ev.add(start, end, f"\\an8\\pos({cw / 2:.0f},{y:.0f})\\b1\\i{int(italic)}\\fs{size:.0f}\\bord0\\shad2\\1c{col(colour)}\\q0", text, layer=2, kick=False, pinned=pinned)
+    ev.add(start, end, f"\\an8\\pos({cw / 2:.0f},{y:.0f})\\b1\\i{int(italic)}\\fs{size:.0f}{_edge(style, size)}\\shad2\\1c{col(colour)}\\q0", text, layer=2, kick=False, pinned=pinned)
 
 
 def _hero_phrases(track: LyricTrack, ctx: Ctx, ev: Events, *, echo: bool) -> None:
     """Shared engine for hero-word (Lauder) and echo-stack (32 Freestyle)."""
     style, cw, ch, m, off = ctx
-    lime = style.highlight_color if style.highlight_color.upper() != "#00E5FF" else LIME
-    violet = VIOLET
+    text_col, highlight, _ = picked(style)
+    if style.palette:
+        lime, violet = text_col or LIME, highlight or VIOLET
+    else:  # a highlight on its own recolours the main colour
+        lime, violet = highlight or LIME, VIOLET
     size = 0.0  # auto per phrase (see _line_block)
     for ph in phrases_of(track, max_words=6, offset=off):
         # A hero owns the screen while its word is held (until the next word).
@@ -655,7 +695,7 @@ def _hero_phrases(track: LyricTrack, ctx: Ctx, ev: Events, *, echo: bool) -> Non
                 end = ph.words[k + 1].start if k + 1 < len(ph.words) else ph.show_until
                 text = joined_text(ph.words[: k + 1], [cased(x.text, style, force_upper=True) for x in ph.words[: k + 1]])
                 side = fit(m, text, ch * 0.45, cw * 0.035, cw * 0.05, bold=True)
-                ev.add(w.start, end, f"\\an5\\pos({cw * 0.06:.0f},{ch * 0.5:.0f})\\frz90\\b1\\fs{side:.0f}\\bord0\\shad0\\1c{col(violet)}", text, layer=2, kick=False, pinned=True)
+                ev.add(w.start, end, f"\\an5\\pos({cw * 0.06:.0f},{ch * 0.5:.0f})\\frz90\\b1\\fs{side:.0f}{_edge(style, side)}\\shad0\\1c{col(violet)}", text, layer=2, kick=False, pinned=True)
 
 
 def _echo(w: W, until: float, ctx: Ctx, ev: Events, lime: str, violet: str, y: float) -> None:
@@ -671,7 +711,7 @@ def _echo(w: W, until: float, ctx: Ctx, ev: Events, lime: str, violet: str, y: f
         colour = lime if i % 2 == 0 else violet
         tags = (
             f"\\an2\\pos({cw / 2:.0f},{y + 2 * step - i * step:.0f})\\b1{m.fs(w, size)}"
-            f"\\fscy{scale_y}\\bord0\\shad0\\1c{col(colour)}\\alpha&H{alpha:02X}&"
+            f"\\fscy{scale_y}{_edge(style, size)}\\shad0\\1c{col(colour)}\\alpha&H{alpha:02X}&"
         )
         ev.add(w.start + i * 0.04, until, tags, text, layer=3 + (4 - i), kick=False)
 
@@ -687,7 +727,11 @@ def echo_stack(track: LyricTrack, ctx: Ctx, ev: Events) -> None:
 def confetti_type(track: LyricTrack, ctx: Ctx, ev: Events) -> None:
     """Sun: a 3-4 row block, every word its own pastel, slight jitter."""
     style, cw, ch, m, off = ctx
+    text_col, highlight, edge = picked(style)
+    colours = tuple(c for c in (text_col, highlight) if c) if style.palette else ()
+    colours = colours or PASTELS
     for ph in phrases_of(track, max_words=14, gap=0.8, offset=off, respect_lines=False):
+        grow_big(ph)
         texts = [cased(w.text, style) for w in ph.words]
         size = fit(m, joined_text(ph.words, texts), cw * 0.86 * 3.2, cw * 0.075, cw * 0.11, bold=True) * user_scale(style)
         size = shrink(m, ph.words, texts, size, cw * 0.86, bold=True, rows=4)
@@ -695,15 +739,14 @@ def confetti_type(track: LyricTrack, ctx: Ctx, ev: Events) -> None:
         widths = [m.word(w, t, size, bold=True) for w, t in zip(ph.words, texts)]
         rows = wrap(widths, gaps(ph.words, space), cw * 0.86)
         line_h = size * 1.3
-        top = ch * 0.22
-        for r, row in enumerate(rows):
+        for row, base_y in zip(rows, row_tops(ph, rows, ch * 0.22, line_h)):
             xs = row_x(widths, row, gaps(ph.words, space), cw, "center", 0)
             for i, x in zip(row, xs):
                 w = ph.words[i]
-                y = top + (r + 1) * line_h + (seeded(root(ph.words, i).index, "cy") - 0.5) * 8
-                colour = PASTELS[int(seeded(root(ph.words, i).index, "pc") * len(PASTELS))]
+                y = base_y + (seeded(root(ph.words, i).index, "cy") - 0.5) * 8
+                colour = colours[int(seeded(root(ph.words, i).index, "pc") * len(colours))]
                 nxt = ph.words[i + 1].start if i + 1 < len(ph.words) else ph.show_until
-                tags = f"\\an1\\pos({x:.0f},{y:.0f}){m.fs(w, size)}\\b1\\1c{col(colour)}\\bord5\\shad4\\3c&H000000&\\4c&H000000&\\4a&H40&"
+                tags = f"\\an1\\pos({x:.0f},{y:.0f}){m.fs(w, size)}\\b1\\1c{col(colour)}\\bord5\\shad4\\3c{col(edge or '#000000')}\\4c&H000000&\\4a&H40&"
                 underline = "\\u1" if len(w.text) >= 4 and seeded(w.index, "u") > 0.5 else ""
                 ev.add(w.start, nxt, f"{tags}{underline}\\fad(40,0)", texts[i])
                 ev.add(nxt, ph.show_until, tags, texts[i])
@@ -712,6 +755,8 @@ def confetti_type(track: LyricTrack, ctx: Ctx, ev: Events) -> None:
 def grain_stamp(track: LyricTrack, ctx: Ctx, ev: Events) -> None:
     """Animals: small condensed caps, left-aligned, stamped on; held words bigger."""
     style, cw, ch, m, off = ctx
+    text_col, highlight, _ = picked(style)
+    text_col = text_col or style.color
     for ph in phrases_of(track, max_words=7, offset=off):
         texts = [cased(w.text, style, force_upper=True) for w in ph.words]
         base = fit(m, joined_text(ph.words, texts), cw * 0.78, cw * 0.055, cw * 0.085) * user_scale(style)
@@ -730,7 +775,7 @@ def grain_stamp(track: LyricTrack, ctx: Ctx, ev: Events) -> None:
                 w = ph.words[i]
                 tags = (
                     f"\\an1\\pos({x:.0f},{y:.0f}){m.fs(w, sizes[i])}\\b{int(emph[i])}"
-                    f"\\1c{col(style.color)}\\bord0\\shad2\\4a&H40&\\fad(40,0)\\blur3\\t(0,90,\\blur0.4)"
+                    f"\\1c{col(highlight if emph[i] and highlight else text_col)}{_edge(style, sizes[i])}\\shad2\\4a&H40&\\fad(40,0)\\blur3\\t(0,90,\\blur0.4)"
                 )
                 ev.add(w.start, ph.show_until, tags, texts[i])
 
@@ -748,6 +793,8 @@ RENDERERS: dict[str, Callable[[LyricTrack, Ctx, Events], None]] = {
 ANCHORS = {"accent-build": 0.24, "hero-word": 0.42, "echo-stack": 0.42, "confetti-type": 0.32, "grain-stamp": 0.46}
 PLACES = {"top": 0.24, "center": 0.48, "bottom": 0.62}
 #: Tall looks stop higher, so their last row clears the caption area.
+#: Width of the lyric column in square and wide videos, against the height.
+COLUMN = 0.8
 LOWEST = {"accent-build": 0.58, "echo-stack": 0.48, "confetti-type": 0.52}
 
 
@@ -771,7 +818,10 @@ def render_events(
         if preset == "echo-stack" and style.vertical_align == "center":
             place = 0.40  # with its caption, the block reads as centred here
     dy = (place - ANCHORS[preset]) * height if place is not None else 0.0
-    ev = Events([b + offset for b in beats or []], dy)
+    # The looks are drawn for tall frames. Square and wide videos get a column in
+    # the middle, narrow enough for the same rows to fit the lower height.
+    column = min(width, round(height * COLUMN)) if width > height * 0.7 else width
+    ev = Events([b + offset for b in beats or []], dy, (width - column) / 2)
     m = Measure(style.font_family or "Arial", font_names or {})
-    renderer(track, (style, width, height, m, offset), ev)
+    renderer(track, (style, column, height, m, offset), ev)
     return ev.lines

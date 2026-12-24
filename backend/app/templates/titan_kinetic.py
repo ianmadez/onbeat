@@ -36,7 +36,7 @@ class TitanKineticTemplate:
                     text=text,
                     start=round(w.start, 3),
                     end=end,
-                    words=[LyricWord(text=text, start=w.start, end=end)],
+                    words=[LyricWord(text=text, start=w.start, end=end, font_family=w.font, big=w.big)],
                 )
             )
         return assemble(ctx, lines, font_size=110, text_case="upper", max_words=1)

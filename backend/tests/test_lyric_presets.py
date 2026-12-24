@@ -253,7 +253,7 @@ def _boxes(events, m, W_=W):
         if "\\an1" not in tags:
             continue
         x, y = map(int, POS.search(tags).groups())
-        size = float(re.search(r"\\fs(\d+)", tags)[1])
+        size = float(re.search(r"\\fs([\d.]+)", tags)[1])
         wide = m.width(text, size, bold="\\b1" in tags)
         a, b = (sum(float(v) * k for v, k in zip(t.split(":"), (3600, 60, 1))) for t in head.split(",")[1:3])
         out.append((a, b, x, x + wide, y, text))
@@ -263,7 +263,9 @@ def _boxes(events, m, W_=W):
 @pytest.mark.parametrize("font", ["Anton", "Permanent Marker", "Archivo Black"])
 @pytest.mark.parametrize("words", LYRICS)
 @pytest.mark.parametrize("preset", PRESETS)
-def test_words_stay_in_frame_and_apart(preset, words, font):
+@pytest.mark.parametrize("shape", [(1080, 1920), (1080, 1080), (1920, 1080)], ids=["tall", "square", "wide"])
+def test_words_stay_in_frame_and_apart(preset, words, font, shape):
+    W, H = shape
     from app.services.compiler.lyric_presets import Events, Measure
 
     rows = [[(w, round(i * 0.3, 2), round(i * 0.3 + (0.5 if i % 4 == 3 else 0.28), 2)) for i, w in enumerate(words.split())]]
@@ -273,7 +275,7 @@ def test_words_stay_in_frame_and_apart(preset, words, font):
         boxes = _boxes(render_events(track(rows), style, W, H, beats=beats), Measure(font))
         for a, b, left, right, y, text in boxes:
             assert left >= W * 0.03 and right <= W * 0.97, (text, left, right)
-            assert H * 0.05 < y < H * 0.80, (text, y)
+            assert H * 0.05 < y < H * (0.80 if H > W else 0.96), (text, y)
         for i, p in enumerate(boxes):
             for q in boxes[i + 1 :]:
                 if min(p[1], q[1]) - max(p[0], q[0]) > 0.02 and abs(p[4] - q[4]) < 12 and p[5] != q[5]:
@@ -282,3 +284,51 @@ def test_words_stay_in_frame_and_apart(preset, words, font):
                     grown = (first[3] - first[2]) * Events.kick_x(first[5]) / 100
                     # joined halves of one word touch on purpose
                     assert gap >= -2 and (gap < 3 or gap > grown * 0.9), (first[5], second[5], gap, grown)
+
+
+RED, GREEN, BLUE = "#FF0000", "#00FF00", "#0000FF"
+
+
+@pytest.mark.parametrize("preset", PRESETS)
+def test_picked_colours_replace_the_looks_own(preset):
+    own = "\n".join(render_events(track(), LyricStyle(preset=preset), W, H))
+    mine = "\n".join(render_events(track(), LyricStyle(preset=preset, palette=[RED, GREEN, BLUE]), W, H))
+    fills = set(re.findall(r"\\1c(&H[0-9A-F]{6}&)", mine))
+    assert fills == {col(RED), col(GREEN)}, fills
+    assert set(re.findall(r"\\3c(&H[0-9A-F]{6}&)", mine)) == {col(BLUE)}
+    assert col(RED) not in own
+    # one colour on its own leaves the others to the look; junk is ignored
+    assert col(GREEN) in "\n".join(render_events(track(), LyricStyle(preset=preset, palette=["", GREEN, ""]), W, H))
+    assert render_events(track(), LyricStyle(preset=preset, palette=["}x", "", ""]), W, H)
+
+
+@pytest.mark.parametrize("shape", [(1080, 1920), (1920, 1080)])
+@pytest.mark.parametrize("preset", PRESETS)
+def test_a_word_made_big_is_bigger_and_still_fits(preset, shape):
+    from app.services.compiler.lyric_presets import Measure
+
+    w, h = shape
+    rows = [[(t, i * 0.25, i * 0.25 + 0.25) for i, t in enumerate("we run the big town now".split())]]
+    plain, big = track(rows), track(rows)
+    big.lines[0].words[3].big = True
+
+    def size(t):
+        events = render_events(t, LyricStyle(font_family="Anton", preset=preset), w, h)
+        got = [float(re.search(r"\\fs([\d.]+)", e)[1]) for e in events if re.search(r"}big$", e, re.I)]
+        return max(got), events
+
+    before, small = size(plain)
+    after, events = size(big)
+    if preset in ("hero-word", "echo-stack"):  # it takes over the screen instead
+        assert not any("\\an1" not in e and e.endswith("}BIG") for e in small)
+        assert any("\\an1" not in e and e.endswith("}BIG") for e in events)
+    else:
+        assert after > before * 1.15
+    for a, b, left, right, y, text in _boxes(events, Measure("Anton")):
+        assert w * 0.03 <= left and right <= w * 0.97, text
+
+
+@pytest.mark.parametrize("preset", PRESETS)
+def test_wide_videos_centre_the_lyrics(preset):
+    xs = [int(x) for x, _ in POS.findall("\n".join(render_events(track(), LyricStyle(preset=preset), 1920, 1080)))]
+    assert min(xs) >= 528 and max(xs) <= 1392, "inside the middle column"

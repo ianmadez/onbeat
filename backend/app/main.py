@@ -15,7 +15,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from .api import audio, fonts, footage, render, timeline
+from .api import audio, fonts, footage, render, timeline, projects
 from .core.config import get_settings
 from .core.database import init_db
 
@@ -61,6 +61,7 @@ app.include_router(footage.router)
 app.include_router(timeline.router)
 app.include_router(render.router)
 app.include_router(fonts.router)
+app.include_router(projects.router)
 
 # One process for end users: serve the built frontend on the same port.
 _dist = get_settings().frontend_dist

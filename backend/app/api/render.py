@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import re
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
 
+from ..core.config import get_settings
 from ..core.database import get_db
 from ..models.db_models import RenderRecord
 from ..models.timeline import CamelModel
@@ -25,18 +27,21 @@ class FinishedVideo(CamelModel):
     created_at: str
     duration: float
     size: int
+    width: int = 1080
+    height: int = 1920
     #: The first few words, to tell videos of the same song apart.
     lyrics: str = ""
 
 
 def _describe(record: RenderRecord) -> FinishedVideo:
-    title, seconds, words = "Untitled", 0.0, []
+    title, seconds, words, shape = "Untitled", 0.0, [], (1080, 1920)
     try:
         timeline = json.loads(record.timeline_json)
         audio = timeline.get("audio") or {}
         song = library.load_asset(library.AUDIO_KIND, Path(audio.get("src") or "").stem)
         title = Path(song.filename).stem if song else title
         seconds = float(audio.get("end") or 0)
+        shape = int(timeline.get("width") or 1080), int(timeline.get("height") or 1920)
         lines = [line for s in timeline.get("scenes", []) for t in s.get("lyricTracks") or s.get("lyric_tracks") or [] for line in t["lines"]]
         words = " ".join(line["text"] for line in lines).split()
     except (ValueError, TypeError, KeyError, AttributeError):
@@ -49,6 +54,8 @@ def _describe(record: RenderRecord) -> FinishedVideo:
         duration=seconds,
         size=path.stat().st_size if path else 0,
         lyrics=" ".join(words[:8]),
+        width=shape[0],
+        height=shape[1],
     )
 
 
@@ -76,6 +83,18 @@ async def thumb(job_id: str, db=Depends(get_db)) -> FileResponse:
     return FileResponse(picture, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=31536000"})
 
 
+@router.get("/{job_id}/cover")
+async def cover(job_id: str, at: float = 0.0, db=Depends(get_db)) -> FileResponse:
+    """One frame of the video at full size, to post as its cover."""
+    record, path = await _export(job_id, db)
+    length = await asyncio.to_thread(media.duration, path) or 0.0
+    at = round(max(0.0, min(at, length - 0.1)), 2) if math.isfinite(at) else 0.0
+    picture = get_settings().cache_dir / "covers" / f"{record.id}-{at:.2f}.jpg"
+    if not picture.exists() and not await asyncio.to_thread(media.still, path, picture, at):
+        raise HTTPException(status_code=500, detail="Couldn't take that picture. Try another moment.")
+    return FileResponse(picture, media_type="image/jpeg", filename=f"{_file_name(record)}-cover.jpg")
+
+
 @router.delete("/{job_id}", status_code=204)
 async def delete_video(job_id: str, db=Depends(get_db)) -> None:
     """Delete a finished video for good."""
@@ -89,6 +108,8 @@ async def delete_video(job_id: str, db=Depends(get_db)) -> None:
                 raise HTTPException(status_code=409, detail="That video is open somewhere. Close it and try again.") from exc
             await asyncio.sleep(wait)
     library.thumb_path(f"render-{record.id}").unlink(missing_ok=True)
+    for picture in (get_settings().cache_dir / "covers").glob(f"{record.id}-*.jpg"):
+        picture.unlink(missing_ok=True)
     await renders.delete_render(db, job_id)
 
 

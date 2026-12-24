@@ -78,3 +78,20 @@ def thumbnail(path: str | Path, out: Path, seconds: float) -> bool:
             tmp.replace(out)
             return True
     return False
+
+
+def still(path: str | Path, out: Path, at: float) -> bool:
+    """The frame at ``at`` seconds, full size."""
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tmp = out.with_name(f"{out.stem}.part.jpg")
+    try:
+        run([
+            get_settings().ffmpeg_bin, "-y", "-nostdin", "-v", "error", "-ss", f"{at:.3f}", "-i", str(path),
+            "-frames:v", "1", "-pix_fmt", "yuvj420p", "-q:v", "2", str(tmp),
+        ])  # fmt: skip
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    if not tmp.exists() or tmp.stat().st_size == 0:
+        return False
+    tmp.replace(out)
+    return True
