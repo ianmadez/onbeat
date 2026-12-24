@@ -2,7 +2,7 @@
 
 Status board. Every item links to the doc that holds its details. Newest decisions are in [docs/decisions.md](docs/decisions.md).
 
-**Now:** Ian's visual walk of the app and landing page; install the Vercel GitHub App for auto-deploys; bump `av` to 18.1.1 (yanked upstream) in the next release.
+**Now:** Ian's visual walk of 1.4.0; install the Vercel GitHub App for auto-deploys.
 
 ## Phase 0: Foundations (done)
 - [x] README, CLAUDE.md, roadmap and docs (2026-11-30)
@@ -14,11 +14,15 @@ Status board. Every item links to the doc that holds its details. Newest decisio
 - [x] Beat sync: footage punch on beats and cuts, lyric kicks (2026-11-30)
 - [x] Online fonts: Google Fonts search and add, .ttf/.otf upload, cached in `storage/fonts` (2026-11-30)
 - [x] Preview uses the same font files as the export (browser `FontFace` from `/api/fonts`)
+- [x] Transitions and beat moves on the footage; cuts inside one long video (2026-12-24)
+- [x] Fonts installed on the PC, and per-word fonts (2026-12-24)
+- [x] Missed verses are flagged; typed lyrics are timed automatically (2026-12-24)
 - [ ] Tune presets on real footage after Ian's visual walk
 - [ ] Cuts on the song's strongest hits (onset strength), not just evenly spaced beats
 
 ## Phase 1.5: UI and UX pass
 - [x] First pass (2026-11-30): ink and grain stage, Outfit type, blue-gradient actions, tracklist steps, always-on 9:16 lyric monitor, style and font pickers: [docs/ui-pass.md](docs/ui-pass.md)
+- [x] Second pass (2026-12-24): draggable part, analysis progress with skip, text-first lyrics, automatic preview in Export
 - [ ] Ian's visual walk, then a polish round on the other steps (Song, Footage, Lyrics, Export)
 
 ## Phase 2: One-click for non-coders

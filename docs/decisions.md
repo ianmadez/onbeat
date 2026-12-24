@@ -2,12 +2,30 @@
 
 Newest first. One entry per choice: what, why, what we gave up.
 
+## 2026-12-24: Footage renders as short pieces, then joins
+**What:** Each shot and each transition is its own small ffmpeg job (`compiler/pieces.py`), checked for its exact frame count, then joined with the lyrics and song. Clips that run out loop. Replaces the single giant `filter_complex`.
+**Why:** One process with hundreds of inputs crashed, drifted off the beat and froze during crossfades. Pieces run in parallel, a bad clip can be named, and transitions use moving footage on both sides.
+**Gave up:** one extra (near-lossless) encode of the footage.
+
+## 2026-12-24: One video is enough; every cut jumps to another moment
+**What:** `cut_slots` makes the shots from the beats (about one a second by default) and `footage_track` picks a different part of the footage for each. Transitions: whip, turn, zoom, flash, glitch and the soft ones.
+**Why:** One slot per clip meant one long video became one uncut shot.
+
+## 2026-12-24: Lyrics are heard in short windows, and typed lyrics are timed for you
+**What:** Whisper gets 7 to 12 s windows of the vocal stem instead of the whole song. Typed or pasted lyrics are matched to the vocal by forced alignment, with tap-along as the manual way.
+**Why:** Whole-song decoding skipped verses silently. Nobody should have to type in timings.
+**Also:** GTX 16xx cards use `int8_float32`: half precision is broken on them and hung for minutes.
+
+## 2026-12-24: yt-dlp gets its solver packages: `yt-dlp-ejs` 0.9.0 and `deno` 2.9.10
+**What:** Both pinned from PyPI (deno adds about 43 MB), yt-dlp to 2026.12.12. `pillow` is now listed directly (it was already installed).
+**Why:** YouTube needs a JavaScript engine to list all formats, and end users don't have one.
+
 ## 2026-11-30: Lyric presets never repaint the footage; the beat drives the edit
 **What:** The footage comes from the artist (often YouTube), so presets only style the words. grain-stamp's forced mono grain was removed. The song's beats now drive a footage punch-in (harder on cuts) and a lyric kick.
 **Why:** Ian: the feature is "your lyrics over your chosen footage", and cuts and beats should hit harder.
 **Gave up:** the full Animals film look. That could come back later as an opt-in "footage look" that's separate from lyric style.
 
-## 2026-11-30: Short clips hold their last frame instead of shrinking the edit
+## 2026-11-30: Short clips hold their last frame instead of shrinking the edit (replaced 2026-12-24: they loop)
 **What:** A clip shorter than its beat slot plays from 0 and freezes on its last frame until the cut.
 **Why:** The old clamp made the video shorter than the song and broke the beat grid.
 **Gave up:** nothing. A loop or slow-motion option can come later.

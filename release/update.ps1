@@ -27,6 +27,11 @@ try {
         exit 0
     }
 
+    # A running Onbeat keeps its files open, so the swap below would fail.
+    $port = if ($env:ONBEAT_PORT) { $env:ONBEAT_PORT } else { '8000' }
+    $open = try { (Invoke-WebRequest "http://127.0.0.1:$port/api/health" -UseBasicParsing -TimeoutSec 2).StatusCode -eq 200 } catch { $false }
+    if ($open) { throw 'Onbeat is still open. Close its window, then run the update again.' }
+
     $asset = $release.assets | Where-Object { $_.name -eq 'Onbeat.zip' } | Select-Object -First 1
     if (-not $asset) { throw "Release $latest has no Onbeat.zip." }
 

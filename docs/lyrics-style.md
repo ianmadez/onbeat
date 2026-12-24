@@ -81,9 +81,10 @@ Built in `backend/app/services/compiler/lyric_presets.py`. Picked by the `lyric_
 - Preview any font: `cd backend; venv/Scripts/python scripts/preview_presets.py --font "Bebas Neue"` writes contact sheets to `storage/temp/presets/`.
 - Sizes fit the phrase to a share of the 9:16 width (min and max limits), so thin and wide fonts read alike. `font_size` only nudges it (84 = neutral).
 - **Beat sync (2026-11-30):** `Timeline.beats` holds the song's detected beats for the snippet (set in `/api/timeline/generate`).
-  - **Footage punch:** `filter_builder.beat_punch_filter` adds a per-frame zoom of +3.5% on each beat and +9% on cuts (a cut within 60 ms of a beat counts as a cut hit), decaying over 180 ms. It runs before the lyrics, so text stays steady.
-  - **Lyric kick:** each visible word scales to 108% and back on every beat. Hero and echo words and captions don't kick (the punch carries them).
-- Still to do: strongest-onset cut picking (cuts currently follow the template's beat slots), and the browser preview still shows plain text (UI pass).
+  - **Beat move:** `pieces.beat_filter` punches, tilts or shakes the footage on each beat (`Timeline.beatEffect`), before the lyrics are drawn, so text stays steady.
+  - **Lyric kick:** each visible word kicks 8% taller and up to 3% wider on every beat (any wider and words touch). Hero and echo words and captions don't kick (the punch carries them).
+- **Layout rules** (tested for every preset): no word leaves the frame, touches its neighbour or sits in the caption area; two phrases never overlap. `verticalAlign` moves a whole look up or down.
+- Still to do: strongest-onset cut picking.
 
 ## How the presets map to code
 - **Emphasis detection** (pure, testable): `held = word.end - word.start`, `long_word = len(text) >= 6`, `phrase_end`, `on_downbeat` (beat within 60 ms). Presets pick per-word treatments from those flags, with no randomness except seeded jitter and colour.

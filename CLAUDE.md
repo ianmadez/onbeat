@@ -34,6 +34,7 @@ Ian does the visual walk. Claude reads the changed paths end to end, then runs:
 - `cd backend; .\venv\Scripts\python -m pytest -q`
 - `cd frontend; npm run build` (runs `tsc -b`)
 - `node frontend/scripts/roundtrip-check.mjs` after any schema change
+- `node --experimental-strip-types frontend/scripts/lyrics-check.mjs` after touching `frontend/src/lib/lyrics.ts`
 
 Say plainly what you could not verify.
 
