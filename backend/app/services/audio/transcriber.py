@@ -68,6 +68,21 @@ def _aligner(language: str, device: str):
     return whisperx.load_align_model(language_code=language, device=device)
 
 
+def release_models() -> None:
+    """Give the memory of the loaded models back."""
+    if not (_whisper.cache_info().currsize or _aligner.cache_info().currsize):
+        return
+    import gc
+
+    import torch
+
+    _whisper.cache_clear()
+    _aligner.cache_clear()
+    gc.collect()
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+
+
 def _device() -> tuple[str, str]:
     import torch
 

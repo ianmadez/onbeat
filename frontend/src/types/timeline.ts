@@ -276,8 +276,8 @@ export interface AnalysisResult {
   id: string
   status: 'queued' | 'running' | 'done' | 'error'
   error: string | null
-  /** `model`: downloading the listening model (first time only). */
-  stage: 'beats' | 'vocals' | 'model' | 'lyrics'
+  /** `setup`: the audio AI is still being installed; `model`: downloading the listening model. Both first time only. */
+  stage: 'beats' | 'setup' | 'vocals' | 'model' | 'lyrics'
   progress: number
   /** The song is usable, but something (usually lyrics) didn't work. */
   warning: string | null

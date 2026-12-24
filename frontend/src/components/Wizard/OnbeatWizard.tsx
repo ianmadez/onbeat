@@ -25,6 +25,7 @@ import { ShaderBackdrop } from '../Common/ShaderBackdrop'
 import { LookView } from '../Lyric/LookView'
 import { PRESETS } from '../Lyric/presets'
 import { ReelsFrame } from '../Lyric/ReelsFrame'
+import { SetupStatus } from './SetupStatus'
 import { NavButton, StepShell } from './StepShell'
 
 const STEPS = [
@@ -382,6 +383,7 @@ export function OnbeatWizard() {
                 </a>
 
                 <div className="flex flex-wrap items-center gap-3">
+                    <SetupStatus />
                     {saveState && (
                         <span role="status" className={`text-xs ${saveState === 'failed' ? 'text-amber-200' : 'text-zinc-500'}`}>
                             {saveState === 'failed' ? 'Couldn’t save. Is Onbeat still open?' : saveState === 'saved' ? 'Saved' : 'Saving…'}

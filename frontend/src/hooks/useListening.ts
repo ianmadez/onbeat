@@ -12,7 +12,7 @@ const POLL_MS = 1000
 
 export interface Listening {
   busy: boolean
-  stage: 'vocals' | 'model' | 'lyrics'
+  stage: 'setup' | 'vocals' | 'model' | 'lyrics'
   progress: number
   /** Why the last try didn't work. */
   warning: string | null

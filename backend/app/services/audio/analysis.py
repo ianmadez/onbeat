@@ -22,12 +22,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
-from .. import media
+from .. import media, setup
 from ...core.config import get_settings
 from . import voice
 from .beat_detector import Beat, detect_beats
 from .separator import separate_vocals
-from .transcriber import HEARING, Word, align_lyrics, transcribe_words
+from .transcriber import HEARING, Word, align_lyrics, release_models, transcribe_words
 
 Span = tuple[float, float]
 
@@ -42,6 +42,29 @@ _SEPARATING = threading.Lock()  # one voice separation at a time
 _LISTENING = threading.Lock()  # one transcription at a time
 _SAVING = threading.Lock()
 
+#: The listening models hold 1 to 3 GB. Let go of them after this many idle seconds.
+IDLE = 300.0
+_idle: threading.Timer | None = None
+
+
+def _rest() -> None:
+    """(Re)start the countdown to letting go of the models."""
+    global _idle
+    if _idle:
+        _idle.cancel()
+    _idle = threading.Timer(IDLE, _let_go)
+    _idle.daemon = True
+    _idle.start()
+
+
+def _let_go() -> None:
+    if not _LISTENING.acquire(blocking=False):
+        return  # in use; the countdown restarts when that's done
+    try:
+        release_models()
+    finally:
+        _LISTENING.release()
+
 
 class Cancelled(Exception):
     """The artist moved on; stop at the next safe point."""
@@ -54,7 +77,7 @@ class AnalysisJob:
     error: str | None = None
     #: What it's doing now: beats | vocals | lyrics.
     stage: str = "beats"
-    progress: float = 0.0  # within the lyrics or model stage
+    progress: float = 0.0  # within the lyrics, model or setup stage
     #: Lyrics couldn't be written out; the song still works without them.
     warning: str | None = None
     cancelled: bool = False
@@ -280,6 +303,11 @@ def listen(
         job.stage, job.progress = "model", value
         check()
 
+    def on_wait(value: float) -> None:
+        job.stage, job.progress = "setup", value
+        check()
+
+    setup.wait_for_ai(on_wait)
     with _LISTENING:
         check()
 
@@ -315,6 +343,7 @@ def listen(
                 ]
 
             show(_update(asset_path, add))
+        _rest()
 
 
 def align_typed(asset_path: str, text: str, start: float, end: float, heard: list[Word], language: str | None) -> list[Word]:
@@ -324,7 +353,11 @@ def align_typed(asset_path: str, text: str, start: float, end: float, heard: lis
     except Exception:  # noqa: BLE001 - the full mix is harder to follow, but works
         source = asset_path
     language = language or song_record(asset_path).get("language")
-    return align_lyrics(source, text, start, end, heard, language)
+    with _LISTENING:
+        try:
+            return align_lyrics(source, text, start, end, heard, language)
+        finally:
+            _rest()
 
 
 # ── jobs ───────────────────────────────────────────────────────────────────

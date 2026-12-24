@@ -197,8 +197,25 @@ def _render_piece(plan: RenderPlan, index: int, threads: int) -> Path:
     raise RenderError(f"Couldn't use the footage at {piece.start / plan.fps:.1f}s.\n{problem}")
 
 
+_EXPORTS: list[Path] = []  # videos being made, or waiting their turn
+
+
+def exporting() -> bool:
+    return bool(_EXPORTS)
+
+
 def run_render(plan: RenderPlan, on_progress=None) -> Path:
     """Execute ``plan``, reporting progress 0..1. Returns the finished MP4."""
+    if plan.quality != "final":
+        return _run_alone(plan, on_progress)
+    _EXPORTS.append(plan.output_path)
+    try:
+        return _run_alone(plan, on_progress)
+    finally:
+        _EXPORTS.remove(plan.output_path)
+
+
+def _run_alone(plan: RenderPlan, on_progress) -> Path:
     with _RENDERING:
         try:
             return _run(plan, on_progress or (lambda _value: None))

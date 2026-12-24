@@ -181,6 +181,21 @@ export async function fetchYouTube(url: string): Promise<AssetRef> {
   return data as AssetRef
 }
 
+// ── desktop app ───────────────────────────────────────────────────────────
+
+export interface SetupInfo {
+  ready: boolean
+  text: string
+  progress: number | null
+  update: string | null
+  busy: boolean
+}
+
+export async function getSetup(): Promise<SetupInfo> {
+  const { data } = await http.get('/api/setup')
+  return data as SetupInfo
+}
+
 // ── projects ──────────────────────────────────────────────────────────────
 
 export interface ProjectSummary {

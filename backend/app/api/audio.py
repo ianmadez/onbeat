@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 
 from ..core.config import get_settings
 from ..models.timeline import CamelModel
-from ..services import library, media
+from ..services import library, media, setup
 from ..services.audio import analysis
 from ..services.audio.transcriber import Word
 
@@ -180,6 +180,8 @@ async def align_typed_lyrics(asset_id: str, req: AlignRequest) -> list[WordOut]:
     path = _song_path(asset_id)
     if req.end - req.start < 0.2:
         raise HTTPException(status_code=400, detail="That part of the song is too short")
+    if not setup.status()["ready"]:
+        raise HTTPException(status_code=409, detail="The audio AI is still being installed. Your lyrics are kept, try again in a few minutes.")
     heard = [Word(w.text, w.start, w.end) for w in req.heard]
     try:
         words = await asyncio.to_thread(
