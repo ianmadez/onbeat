@@ -16,7 +16,7 @@ const registered = new Set<string>()
  * Register a backend font file with the browser so previews draw with the
  * exact file libass will use at export time.
  */
-async function register(font: InstalledFont): Promise<void> {
+export async function register(font: InstalledFont): Promise<void> {
   const key = `${font.family}|${font.url}`
   if (registered.has(key)) return
   registered.add(key)

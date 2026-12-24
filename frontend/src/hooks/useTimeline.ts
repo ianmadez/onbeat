@@ -46,11 +46,11 @@ export function useTimeline() {
     return result
   }, [])
 
-  const render = useCallback(async (tl: Timeline): Promise<RenderJob | null> => {
+  const render = useCallback(async (tl: Timeline, quality: 'preview' | 'final' = 'final'): Promise<RenderJob | null> => {
     setError(null)
     setSubmitting(true)
     try {
-      return await renderTimeline(tl)
+      return await renderTimeline(tl, quality)
     } catch (err) {
       setError(errorText(err))
       return null

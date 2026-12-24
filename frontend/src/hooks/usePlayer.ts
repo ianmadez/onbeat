@@ -87,7 +87,7 @@ export function usePlayer(src: string | null, loop?: { start: number; end: numbe
     if (!src) return
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement
-      const typing = el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable
+      const typing = !!el.closest('[data-own-space]') || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable
       if (e.code === 'Space' && !typing && !e.repeat) {
         e.preventDefault()
         toggle()
@@ -97,7 +97,10 @@ export function usePlayer(src: string | null, loop?: { start: number; end: numbe
     return () => window.removeEventListener('keydown', onKey)
   }, [src, toggle])
 
-  return { playing, time, rate, ready, play, pause, toggle, seek, setRate }
+  /** Exact playhead, for tapping (state lags a frame). */
+  const now = useCallback(() => ref.current?.currentTime ?? 0, [])
+
+  return { playing, time, rate, ready, now, play, pause, toggle, seek, setRate }
 }
 
 export const fmtTime = (s: number) => {

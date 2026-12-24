@@ -64,7 +64,7 @@ export interface ShadowStyle {
   opacity: number
 }
 
-export type VerticalAlign = 'top' | 'center' | 'bottom'
+export type VerticalAlign = 'auto' | 'top' | 'center' | 'bottom'
 export type TextAlign = 'left' | 'center' | 'right'
 export type KaraokeMode = 'word' | 'line' | 'none'
 
@@ -86,6 +86,8 @@ export interface LyricStyle {
   letterSpacing: number
   leading: number
   preset: LyricPreset | null
+  /** Most words on screen at once; null leaves it to the preset. */
+  maxWords: number | null
 }
 
 export type LyricPreset =
@@ -103,6 +105,17 @@ export type TransitionType =
   | 'slideFromLeft'
   | 'fadeToBlack'
   | 'fadeToWhite'
+  | 'whipLeft'
+  | 'whipRight'
+  | 'whipUp'
+  | 'turnLeft'
+  | 'turnRight'
+  | 'zoomThrough'
+  | 'flash'
+  | 'glitch'
+
+/** How the footage moves on each beat. */
+export type BeatEffect = 'punch' | 'tilt' | 'shake' | 'none'
 
 export type ObjectFit = 'cover' | 'contain' | 'fill'
 
@@ -137,6 +150,8 @@ export interface LyricWord {
   text: string
   start: number
   end: number
+  /** Draws just this word in another font. */
+  fontFamily: string | null
 }
 
 export interface LyricLine {
@@ -187,6 +202,7 @@ export interface Timeline {
   scenes: Scene[]
   /** Detected song beats, timeline seconds. Drives punch-ins and lyric kicks. */
   beats?: number[]
+  beatEffect?: BeatEffect
 }
 
 // ── Validation ────────────────────────────────────────────────────────────
@@ -250,6 +266,12 @@ export interface AnalysisResult {
   id: string
   status: 'queued' | 'running' | 'done' | 'error'
   error: string | null
+  stage: 'beats' | 'vocals' | 'lyrics'
+  progress: number
+  /** The song is usable, but something (usually lyrics) didn't work. */
+  warning: string | null
+  /** Stretches of the song with singing in them, seconds. */
+  voiced: [number, number][]
   beats: BeatOut[]
   words: WordOut[]
   bpm: number | null

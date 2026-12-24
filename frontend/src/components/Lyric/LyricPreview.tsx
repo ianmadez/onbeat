@@ -60,6 +60,8 @@ interface LyricPreviewProps {
   compact?: boolean
   /** Centre every style vertically (demo / showcase use). */
   centered?: boolean
+  /** A chosen clip to play behind the lyrics. */
+  footage?: { poster: string; video: string } | null
   className?: string
 }
 
@@ -120,7 +122,7 @@ function Word({ text, live, half, upper, popKey }: { text: string; live: boolean
   )
 }
 
-export function LyricPreview({ preset, fontFamily, words, bpm, rhythm, compact, centered, className = '' }: LyricPreviewProps) {
+export function LyricPreview({ preset, fontFamily, words, bpm, rhythm, compact, centered, footage, className = '' }: LyricPreviewProps) {
   // `translate` is separate from `transform`, so it composes with a preset's tilt
   const mid: CSSProperties = centered ? { top: '50%', translate: '0 -50%' } : {}
   const usingSample = !(words && words.length >= 3)
@@ -166,6 +168,12 @@ export function LyricPreview({ preset, fontFamily, words, bpm, rhythm, compact, 
           animation: compact ? undefined : `beat ${beatSeconds}s ease-out infinite`,
         }}
       />
+      {footage && (
+        <div key={footage.video} className="absolute inset-0" style={{ animation: compact ? undefined : `beat ${beatSeconds}s ease-out infinite` }}>
+          <img src={footage.poster} alt="" className="absolute inset-0 h-full w-full object-cover" onError={(e) => (e.currentTarget.style.display = 'none')} />
+          <video src={footage.video} autoPlay muted loop playsInline className="absolute inset-0 h-full w-full object-cover" onError={(e) => (e.currentTarget.style.display = 'none')} />
+        </div>
+      )}
       <div
         className="absolute inset-0"
         style={{

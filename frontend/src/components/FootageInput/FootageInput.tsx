@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, CircleAlert, CircleCheck, Film, Link2, Trash2, Upload } from 'lucide-react'
 
-import { errorText, footageFileUrl } from '../../services/api'
+import { errorText, footageThumbUrl } from '../../services/api'
 import type { AssetRef } from '../../types/timeline'
 import { Spinner } from '../Wizard/fields'
 import { NavButton } from '../Wizard/StepShell'
@@ -130,7 +130,11 @@ export function FootageInput(props: FootageInputProps) {
             Your clips
           </h3>
           <span className="text-xs text-zinc-500">
-            {props.selected.length ? `${props.selected.length} selected, used in this order` : 'Tap clips to use them'}
+            {props.selected.length === 1
+              ? '1 selected. One long video is plenty: every cut jumps to another moment in it.'
+              : props.selected.length
+                ? `${props.selected.length} selected, used in this order`
+                : 'Tap clips to use them'}
           </span>
         </div>
 
@@ -166,8 +170,7 @@ export function FootageInput(props: FootageInputProps) {
                     } ${isNew ? 'animate-rise' : ''}`}
                   >
                     <span className="relative block aspect-video bg-ink-3">
-                      {/* first frame as a thumbnail; metadata only, no autoplay */}
-                      <video src={`${footageFileUrl(asset.id)}#t=1`} preload="metadata" muted playsInline className="h-full w-full object-cover" aria-hidden tabIndex={-1} />
+                      <img src={footageThumbUrl(asset.id)} alt="" loading="lazy" className="h-full w-full object-cover" onError={(e) => (e.currentTarget.style.visibility = 'hidden')} />
                       {isSelected && (
                         <span className="absolute left-2 top-2 flex h-6 min-w-6 items-center justify-center rounded-full bg-blue px-1.5 text-xs font-semibold text-white">
                           {order + 1}
@@ -199,6 +202,7 @@ export function FootageInput(props: FootageInputProps) {
                           setError(errorText(err))
                         } finally {
                           setDeleting(null)
+                          setAdded(null)
                         }
                       }}
                       className="absolute bottom-2 right-2 rounded-lg bg-ink/80 p-1.5 text-zinc-400 opacity-0 ring-1 ring-white/10 transition group-focus-within:opacity-100 group-hover:opacity-100 hover:text-red-300 disabled:opacity-100"

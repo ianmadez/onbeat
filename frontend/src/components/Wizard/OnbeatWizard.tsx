@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
+import { useFonts } from '../../hooks/useFonts'
 import { useAudioAnalysis } from '../../hooks/useAudioAnalysis'
 import { useRenderJob } from '../../hooks/useRenderJob'
 import { useTimeline } from '../../hooks/useTimeline'
 import { ArrowRight, Check } from 'lucide-react'
 
-import { audioFileUrl, deleteFootage, errorText, fetchYouTube, listFootage, listTemplates, uploadFootage } from '../../services/api'
+import { firstPart, mergePart } from '../../lib/lyrics'
+import { audioFileUrl, deleteFootage, errorText, fetchYouTube, footageFileUrl, footageThumbUrl, listFootage, listTemplates, uploadFootage } from '../../services/api'
 import type { AssetRef, LyricPreset, TemplateInfo, WordOut } from '../../types/timeline'
 import { AudioTrimmer, type Snippet } from '../AudioTrimmer/AudioTrimmer'
 import { FootageInput } from '../FootageInput/FootageInput'
@@ -40,6 +42,8 @@ export function OnbeatWizard() {
     const audio = useAudioAnalysis()
     const timeline = useTimeline()
     const renderJob = useRenderJob()
+    const previewJob = useRenderJob()
+    useFonts() // registers every font up front, so all previews draw in the right one
 
     // ?step=N opens a later step directly (screenshots, docs); steps still need their data
     const [step, setStep] = useState(() => Math.min(5, Math.max(1, Number(new URLSearchParams(window.location.search).get("step")) || 1)))
@@ -85,8 +89,7 @@ export function OnbeatWizard() {
             initializedFor.current = audio.state.asset.id
             setWordsAbs(audio.state.result.words)
             setBeatsAbs(audio.state.result.beats.map((b) => b.time))
-            const duration = audio.state.result.duration ?? 15
-            setSnippet({ start: 0, duration: Math.min(15, Math.max(1, duration)) })
+            setSnippet(firstPart(audio.state.result.voiced, audio.state.result.words, audio.state.result.duration ?? 15))
         }
     }, [audio.state])
 
@@ -104,16 +107,23 @@ export function OnbeatWizard() {
         .filter((b) => b > snippet.start && b < snippet.start + snippet.duration)
         .map((b) => round2(b - snippet.start))
 
+    // Edits only touch the chosen part; the rest of the song stays as it was.
+    const partEnd = snippet.start + snippet.duration
     const onWordsEdited = (disp: WordOut[]) =>
-        setWordsAbs(
-            disp.map((w) => ({
-                ...w,
-                start: round2(w.start + snippet.start),
-                end: round2(w.end + snippet.start),
-            })),
+        setWordsAbs((all) =>
+            mergePart(
+                all,
+                disp.map((w) => ({ ...w, start: round2(w.start + snippet.start), end: round2(w.end + snippet.start) })),
+                snippet.start,
+                partEnd,
+            ),
         )
     const onBeatsEdited = (disp: number[]) =>
-        setBeatsAbs(disp.map((b) => round2(b + snippet.start)))
+        setBeatsAbs((all) => [
+            ...all.filter((b) => b <= snippet.start),
+            ...disp.map((b) => round2(b + snippet.start)),
+            ...all.filter((b) => b >= partEnd),
+        ])
 
     const buildParams = (): Record<string, unknown> => ({
         ...templateParams,
@@ -121,7 +131,7 @@ export function OnbeatWizard() {
         target_duration: snippet.duration,
         audio_start: snippet.start,
         footage_ids: selected,
-        words: wordsAbs,
+        words: wordsAbs.filter((w) => w.text.trim()),
         beats: beatsAbs,
         bpm: analysis?.bpm ?? 0,
     })
@@ -151,6 +161,8 @@ export function OnbeatWizard() {
         setWordsAbs([])
         setBeatsAbs([])
         initializedFor.current = null
+        renderJob.reset()
+        previewJob.reset()
     }
 
     const canNext =
@@ -171,15 +183,31 @@ export function OnbeatWizard() {
                 ? 'Pick a cut style'
                 : ''
 
-    // Export: build the edit automatically on arrival, and again whenever the
-    // inputs changed since the last build, so the only button is "Make the MP4".
+    // Export: build the edit and a quick preview on arrival, and again whenever
+    // the inputs changed since, so the only button is "Make the MP4".
     const builtFor = useRef<string | null>(null)
     const paramsKey = JSON.stringify([templateName, buildParams()])
+    const { generate, render } = timeline
+    const { poll: pollPreview, reset: resetPreview } = previewJob
+    const { reset: resetFinal } = renderJob
+    const build = useCallback(
+        async (key: string) => {
+            builtFor.current = key
+            resetPreview()
+            resetFinal()
+            const [template, params] = JSON.parse(key) as [string, Record<string, unknown>]
+            const built = await generate({ template, params }, params['beats'] as number[])
+            if (!built || builtFor.current !== key) return
+            const job = await render(built, 'preview')
+            if (job && builtFor.current === key) pollPreview(job.id)
+        },
+        [generate, render, pollPreview, resetPreview, resetFinal],
+    )
     useEffect(() => {
         if (step !== 5 || !templateName || timeline.busy || builtFor.current === paramsKey) return
-        builtFor.current = paramsKey
-        void timeline.generate({ template: templateName, params: JSON.parse(paramsKey)[1] }, beatsAbs)
-    }, [step, paramsKey, templateName, timeline, beatsAbs])
+        if (audio.state.stage !== 'done' || selected.length === 0) return
+        void build(paramsKey)
+    }, [step, paramsKey, templateName, timeline.busy, build, audio.state.stage, selected.length])
 
     const isBusy =
         audio.state.stage === 'uploading' ||
@@ -206,6 +234,7 @@ export function OnbeatWizard() {
     const previewFont = String(templateParams['font_family'] || 'Arial')
     const previewPreset = (templateParams['lyric_preset'] as LyricPreset | undefined) ?? 'accent-build'
     const previewWords = wordsDisp.map((w) => w.text)
+    const previewFootage = selected[0] ? { poster: footageThumbUrl(selected[0]), video: footageFileUrl(selected[0]) } : null
     const presetName = PRESETS.find((p) => p.id === previewPreset)?.name ?? ''
 
     return (
@@ -300,8 +329,12 @@ export function OnbeatWizard() {
                 >
                     <AudioTrimmer
                         stage={audio.state}
-                        onUpload={(file) => void audio.start(file)}
+                        onUpload={(file) => {
+                            handleClearAudio()
+                            void audio.start(file)
+                        }}
                         onClear={handleClearAudio}
+                        onSkip={audio.skipLyrics}
                         snippet={snippet}
                         onSnippet={setSnippet}
                         songDuration={songDuration}
@@ -314,7 +347,7 @@ export function OnbeatWizard() {
                     step={2}
                     title="Footage"
                     subtitle="Paste a YouTube link or upload clips. They get cut on the beat of your song."
-                    badge={selected.length > 0 ? `${selected.length} clips selected` : undefined}
+                    badge={selected.length > 0 ? `${selected.length} ${selected.length === 1 ? 'clip' : 'clips'} selected` : undefined}
                     footer={footer}
                 >
                     <FootageInput
@@ -349,6 +382,7 @@ export function OnbeatWizard() {
                     <PresetPicker
                         words={previewWords}
                         bpm={analysis?.bpm}
+                        footage={previewFootage}
                         templates={templates}
                         loading={templates.length === 0 && !templatesError}
                         value={templateName}
@@ -363,7 +397,7 @@ export function OnbeatWizard() {
                 <StepShell
                     step={4}
                     title="Lyrics"
-                    subtitle="Fix any word the transcription got wrong, or nudge a beat. Changes go straight into the video."
+                    subtitle="Fix a word, fill in anything that was missed, or paste your own lyrics. Onbeat works out the timing."
                     badge={wordsDisp.length > 0 ? `${wordsDisp.length} words` : undefined}
                     footer={footer}
                 >
@@ -374,6 +408,12 @@ export function OnbeatWizard() {
                         onBeats={onBeatsEdited}
                         snippet={snippet}
                         audioSrc={audio.state.stage === 'done' ? audioFileUrl(audio.state.asset.id) : null}
+                        assetId={audio.state.stage === 'done' ? audio.state.asset.id : null}
+                        allWords={wordsAbs}
+                        onAllWords={setWordsAbs}
+                        voiced={analysis?.voiced ?? []}
+                        songDuration={songDuration ?? partEnd}
+                        warning={analysis?.warning}
                     />
                 </StepShell>
             )}
@@ -382,26 +422,25 @@ export function OnbeatWizard() {
                 <StepShell
                     step={5}
                     title="Export"
-                    subtitle="Build the edit, check it, then make the MP4."
-                    badge={renderJob.job?.status ? renderJob.job.status : 'Ready'}
+                    subtitle="Watch a quick preview. Happy with it? Make the MP4."
+                    badge={renderJob.job?.status === 'done' ? 'Finished' : undefined}
                     footer={footer}
                 >
                     <RenderExport
                         timeline={timeline.timeline}
                         validation={timeline.validation}
-                        generating={timeline.busy}
-                        submitting={timeline.submitting}
+                        generating={timeline.busy || (timeline.submitting && !previewJob.job)}
+                        submitting={timeline.submitting && !!previewJob.job}
                         error={timeline.error}
-                        onGenerate={() =>
-                            void timeline.generate({ template: templateName, params: buildParams() }, beatsAbs)
-                        }
+                        onRebuild={() => void build(paramsKey)}
                         onRender={() => {
                             if (timeline.timeline) {
-                                void timeline.render(timeline.timeline).then((job) => {
+                                void render(timeline.timeline).then((job) => {
                                     if (job) renderJob.poll(job.id)
                                 })
                             }
                         }}
+                        preview={previewJob.job}
                         job={renderJob.job}
                     />
                 </StepShell>
@@ -413,7 +452,7 @@ export function OnbeatWizard() {
                     <div className="sticky top-8 space-y-3">
                         <div className="rounded-[22px] bg-black p-2 shadow-[0_30px_60px_-30px_rgba(0,0,0,0.9)] ring-1 ring-white/15">
                             <ReelsFrame className="rounded-2xl">
-                                <LyricPreview preset={previewPreset} fontFamily={previewFont} words={previewWords} bpm={analysis?.bpm} />
+                                <LyricPreview preset={previewPreset} fontFamily={previewFont} words={previewWords} bpm={analysis?.bpm} footage={previewFootage} />
                             </ReelsFrame>
                         </div>
                         <div className="flex items-center justify-between px-1 text-xs text-zinc-500">
@@ -425,7 +464,7 @@ export function OnbeatWizard() {
                         </div>
                         <p className="px-1 text-xs leading-relaxed text-zinc-500">
                             {previewWords.length
-                                ? 'Live preview of what you’re tweaking. The export adds your footage and cuts on the beat. The Reels overlay is only here to show the safe areas.'
+                                ? 'A sketch of your look. The real cuts and transitions show in the Export preview. The Reels overlay only marks the safe areas.'
                                 : 'Sample lyrics until your song is analysed.'}
                         </p>
                     </div>

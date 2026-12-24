@@ -18,6 +18,7 @@ export interface PresetPickerProps {
   /** Real lyric words for the previews, when transcribed. */
   words?: string[]
   bpm?: number | null
+  footage?: { poster: string; video: string } | null
 }
 
 /** Params with a dedicated control; everything else goes in "Fine-tune". */
@@ -38,6 +39,31 @@ function selectOptions(help: string): string[] {
     .filter(Boolean)
 }
 
+/** Main choices, always visible. The rest sits under "More settings". */
+const MAIN = ['transition', 'beat_effect', 'cuts', 'position']
+
+const LABELS: Record<string, string> = {
+  'cuts:auto': 'Automatic (about one a second)',
+  'cuts:every_beat': 'Every beat',
+  'cuts:every_2_beats': 'Every 2 beats',
+  'cuts:every_4_beats': 'Every 4 beats',
+  'cuts:every_8_beats': 'Every 8 beats',
+  'transition:mix': 'Mix it up',
+  'transition:none': 'None, hard cuts',
+  'transition:whip': 'Whip pans',
+  'transition:turn': 'Turns',
+  'transition:zoom': 'Zoom through',
+  'transition:slide': 'Slides',
+  'beat_effect:punch': 'Punch in',
+  'beat_effect:tilt': 'Tilt',
+  'beat_effect:shake': 'Shake',
+  'beat_effect:none': 'Keep it still',
+  'position:auto': 'Where the look puts them',
+  'position:top_header': 'Top',
+  'position:center': 'Middle',
+  'position:lower_third': 'Lower',
+}
+
 const prettyName = (name: string) =>
   name.replace(/[_-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
 
@@ -47,7 +73,8 @@ export function PresetPicker(props: PresetPickerProps) {
   const font = String(props.params['font_family'] || 'Arial')
   const preset = (props.params['lyric_preset'] as LyricPreset | undefined) ?? 'accent-build'
   const hasAccentFont = template?.params.some((p) => p.name === 'accent_font')
-  const fineTune = template?.params.filter((p) => !DEDICATED.has(p.name)) ?? []
+  const main = MAIN.flatMap((name) => template?.params.find((p) => p.name === name) ?? [])
+  const fineTune = template?.params.filter((p) => !DEDICATED.has(p.name) && !MAIN.includes(p.name)) ?? []
 
   const presetInfo = PRESETS.find((p) => p.id === preset)
   const cutInfo = template?.description
@@ -68,7 +95,7 @@ export function PresetPicker(props: PresetPickerProps) {
         {/* Big preview for screens without the side phone */}
         <div className="mx-auto w-56 xl:hidden">
           <ReelsFrame className="rounded-xl ring-1 ring-white/10">
-            <LyricPreview preset={preset} fontFamily={font} words={props.words} bpm={props.bpm} />
+            <LyricPreview preset={preset} fontFamily={font} words={props.words} bpm={props.bpm} footage={props.footage} />
           </ReelsFrame>
         </div>
       </section>
@@ -109,12 +136,13 @@ export function PresetPicker(props: PresetPickerProps) {
                   title={t.description}
                   onClick={() => {
                     props.onSelect(t.name)
-                    // keep the artist's look + font across cut styles
-                    props.onParams({
-                      ...defaultParams(t),
-                      lyric_preset: preset,
-                      font_family: props.params['font_family'] ?? defaultParams(t)['font_family'],
-                    })
+                    // Everything the artist changed carries over to the new cut style.
+                    const next = defaultParams(t)
+                    const old = template ? defaultParams(template) : {}
+                    for (const name of Object.keys(next)) {
+                      if (name in old && props.params[name] !== undefined && props.params[name] !== old[name]) next[name] = props.params[name]
+                    }
+                    props.onParams(next)
                   }}
                   className={`rounded-lg px-3.5 py-2 text-sm transition ${active ? 'bg-white text-ink' : 'text-zinc-300 ring-1 ring-white/15 hover:text-white hover:ring-white/30'}`}
                 >
@@ -125,6 +153,13 @@ export function PresetPicker(props: PresetPickerProps) {
           </div>
         )}
         {cutInfo && <p className="text-sm text-zinc-400">{cutInfo}</p>}
+        {main.length > 0 && (
+          <div className="grid gap-4 pt-2 sm:grid-cols-2">
+            {main.map((p) => (
+              <ParamField key={p.name} param={p} value={props.params[p.name] ?? p.default} onChange={(v) => set(p.name, v)} />
+            ))}
+          </div>
+        )}
       </section>
 
       {/* More settings */}
@@ -157,7 +192,7 @@ function ParamField({ param, value, onChange }: { param: TemplateParam; value: u
         >
           {selectOptions(param.help).map((opt) => (
             <option key={opt} value={opt}>
-              {prettyName(opt)}
+              {LABELS[`${param.name}:${opt}`] ?? prettyName(opt)}
             </option>
           ))}
         </select>

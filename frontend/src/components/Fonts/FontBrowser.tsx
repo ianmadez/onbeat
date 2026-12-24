@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 
-import { useFonts } from '../../hooks/useFonts'
-import { errorText, searchFonts, type CatalogFont } from '../../services/api'
-import { Search, Upload } from 'lucide-react'
+import { register, useFonts } from '../../hooks/useFonts'
+import { errorText, listSystemFonts, searchFonts, type CatalogFont, type InstalledFont } from '../../services/api'
+import { Monitor, Search, Upload } from 'lucide-react'
 
 import { Spinner } from '../Wizard/fields'
 
@@ -36,7 +36,28 @@ export function FontBrowser({ label, value, onChange }: FontBrowserProps) {
   const [uploading, setUploading] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
-  const [showMore, setShowMore] = useState(false)
+  const [panel, setPanel] = useState<'pc' | 'google' | null>(null)
+  const showMore = panel === 'google'
+  const [pcFonts, setPcFonts] = useState<InstalledFont[] | null>(null)
+  const [pcError, setPcError] = useState<string | null>(null)
+  const [pcQuery, setPcQuery] = useState('')
+
+  useEffect(() => {
+    if (panel !== 'pc' || pcFonts) return
+    let live = true
+    listSystemFonts()
+      .then((list) => live && setPcFonts(list))
+      .catch((err: unknown) => live && setPcError(errorText(err)))
+    return () => {
+      live = false
+    }
+  }, [panel, pcFonts])
+
+  const pickPcFont = (font: InstalledFont) => {
+    void register(font) // draw with the same file the export uses
+    onChange(font.family)
+    setMessage(`${font.family} selected.`)
+  }
 
   useEffect(() => {
     if (!showMore) return // only search once the panel is open
@@ -54,6 +75,8 @@ export function FontBrowser({ label, value, onChange }: FontBrowserProps) {
     }
   }, [query, category, showMore])
 
+  const pcMatches = (pcFonts ?? []).filter((f) => f.family.toLowerCase().includes(pcQuery.trim().toLowerCase()))
+  const fromPc = value && !loading && !fonts.some((f) => f.family === value)
   const installed = new Set(fonts.map((f) => f.family.toLowerCase()))
 
   const add = async (font: CatalogFont) => {
@@ -114,6 +137,14 @@ export function FontBrowser({ label, value, onChange }: FontBrowserProps) {
             </button>
           )
         })}
+        {fromPc && (
+          <span role="radio" aria-checked className="flex items-baseline gap-2 rounded-lg bg-blue px-3 py-2 text-white" title={`${value} (on this PC)`}>
+            <span className="text-lg leading-none" style={{ fontFamily: `"${value}", sans-serif` }}>
+              Aa
+            </span>
+            <span className="text-sm">{value}</span>
+          </span>
+        )}
         <button
           type="button"
           disabled={uploading}
@@ -133,12 +164,19 @@ export function FontBrowser({ label, value, onChange }: FontBrowserProps) {
         </button>
         <button
           type="button"
+          aria-expanded={panel === 'pc'}
+          onClick={() => setPanel((v) => (v === 'pc' ? null : 'pc'))}
+          className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm transition ${panel === 'pc' ? 'bg-white text-ink' : 'text-zinc-300 ring-1 ring-white/15 hover:text-white'}`}
+        >
+          <Monitor size={14} aria-hidden /> On this PC
+        </button>
+        <button
+          type="button"
           aria-expanded={showMore}
-          aria-controls="more-fonts"
-          onClick={() => setShowMore((v) => !v)}
+          onClick={() => setPanel((v) => (v === 'google' ? null : 'google'))}
           className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm transition ${showMore ? 'bg-white text-ink' : 'text-zinc-300 ring-1 ring-white/15 hover:text-white'}`}
         >
-          <Search size={14} aria-hidden /> More fonts
+          <Search size={14} aria-hidden /> Google Fonts
         </button>
         <input
           ref={fileRef}
@@ -150,6 +188,48 @@ export function FontBrowser({ label, value, onChange }: FontBrowserProps) {
         />
       </div>
       {error && <p className="text-sm text-amber-300">Couldn't load your fonts ({error}). Is the backend running?</p>}
+
+      {panel === 'pc' && (
+        <div className="rounded-xl bg-ink-2 ring-1 ring-white/10">
+          <div className="border-b border-white/10 p-3">
+            <input
+              type="search"
+              value={pcQuery}
+              onChange={(e) => setPcQuery(e.target.value)}
+              aria-label="Search the fonts on this PC"
+              placeholder="Search the fonts on this PC…"
+              className="w-full rounded-lg bg-ink px-3 py-2 text-sm text-white placeholder:text-zinc-500 ring-1 ring-white/10 outline-none focus:ring-blue"
+            />
+          </div>
+          {pcError ? (
+            <p className="p-4 text-sm text-amber-300">Couldn’t read this PC’s fonts: {pcError}</p>
+          ) : pcFonts === null ? (
+            <p className="flex items-center gap-2 p-4 text-sm text-zinc-400">
+              <Spinner /> Looking through your fonts…
+            </p>
+          ) : pcMatches.length === 0 ? (
+            <p className="p-4 text-sm text-zinc-500">No match. If the font is a file you downloaded, use Upload.</p>
+          ) : (
+            <ul className="grid max-h-64 overflow-y-auto p-2 sm:grid-cols-2">
+              {pcMatches.map((f) => (
+                <li key={f.family}>
+                  <button
+                    type="button"
+                    aria-pressed={f.family === value}
+                    onClick={() => pickPcFont(f)}
+                    className={`flex w-full items-baseline gap-3 rounded-lg px-3 py-2 text-left ${f.family === value ? 'bg-blue text-white' : 'text-zinc-200 hover:bg-white/[0.06]'}`}
+                  >
+                    <span className="text-lg leading-none" style={{ fontFamily: `"${f.family}", sans-serif` }}>
+                      Aa
+                    </span>
+                    <span className="truncate text-sm">{f.family}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
 
       {/* Google Fonts, opened on demand */}
       {showMore && (

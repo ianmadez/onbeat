@@ -14,6 +14,7 @@ import type {
   TemplateInfo,
   Timeline,
   ValidationResult,
+  WordOut,
 } from '../types/timeline'
 
 const API_BASE: string =
@@ -47,6 +48,15 @@ export async function analyzeAudio(
 export async function getAnalysis(jobId: string): Promise<AnalysisResult> {
   const { data } = await http.get(`/api/audio/analyze/${jobId}`)
   return data as AnalysisResult
+}
+
+/** Find out when each typed word is sung between `start` and `end`. */
+export async function alignLyrics(
+  assetId: string,
+  req: { text: string; start: number; end: number; heard: WordOut[] },
+): Promise<WordOut[]> {
+  const { data } = await http.post(`/api/audio/${encodeURIComponent(assetId)}/align`, req, { timeout: 10 * 60_000 })
+  return data as WordOut[]
 }
 
 // ── footage ───────────────────────────────────────────────────────────────
@@ -93,11 +103,11 @@ export async function validateTimeline(
 
 export async function renderTimeline(
   timeline: Timeline,
-  outputName?: string,
+  quality: 'preview' | 'final' = 'final',
 ): Promise<RenderJob> {
   const { data } = await http.post('/api/timeline/render', {
     timeline,
-    outputName: outputName ?? null,
+    quality,
   })
   return data as RenderJob
 }
@@ -105,6 +115,11 @@ export async function renderTimeline(
 export async function getRenderJob(jobId: string): Promise<RenderJob> {
   const { data } = await http.get(`/api/render/${jobId}`)
   return data as RenderJob
+}
+
+/** The finished video, for playing in the app. */
+export function renderVideoUrl(jobId: string): string {
+  return `${API_BASE}/api/render/${jobId}/video`
 }
 
 export function renderDownloadUrl(jobId: string): string {
@@ -122,7 +137,7 @@ export async function fetchYouTube(url: string): Promise<AssetRef> {
 
 export interface InstalledFont {
   family: string
-  source: 'bundled' | 'online' | 'user'
+  source: 'bundled' | 'online' | 'user' | 'system'
   file: string
   url: string
 }
@@ -136,6 +151,12 @@ export interface CatalogFont {
 
 export async function listFonts(): Promise<InstalledFont[]> {
   const { data } = await http.get('/api/fonts')
+  return data as InstalledFont[]
+}
+
+/** Fonts installed on this computer. */
+export async function listSystemFonts(): Promise<InstalledFont[]> {
+  const { data } = await http.get('/api/fonts/system')
   return data as InstalledFont[]
 }
 
@@ -160,12 +181,18 @@ export async function uploadFont(file: File): Promise<InstalledFont> {
 export function errorText(err: unknown): string {
   const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail
   if (typeof detail === 'string') return detail
+  if ((err as { code?: string })?.code === 'ERR_NETWORK') return 'Onbeat isn’t answering. Is its window still open?'
   return err instanceof Error ? err.message : 'Something went wrong'
 }
 
 /** Streamable URL for an uploaded song (supports seeking). */
 export function audioFileUrl(assetId: string): string {
   return `${API_BASE}/api/audio/${encodeURIComponent(assetId)}/file`
+}
+
+/** A still from the clip; works for every codec. */
+export function footageThumbUrl(assetId: string): string {
+  return `${API_BASE}/api/footage/${encodeURIComponent(assetId)}/thumb`
 }
 
 export function footageFileUrl(assetId: string): string {

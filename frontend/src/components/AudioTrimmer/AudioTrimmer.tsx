@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react'
-import { Flag, Pause, Play, Repeat, RotateCcw, Upload, X } from 'lucide-react'
+import { Check, Flag, Pause, Play, Repeat, RotateCcw, Upload, X } from 'lucide-react'
 
 import type { AudioStage } from '../../hooks/useAudioAnalysis'
 import { fmtTime, usePlayer } from '../../hooks/usePlayer'
 import { audioFileUrl } from '../../services/api'
+import type { AnalysisResult } from '../../types/timeline'
 import { BeatsStrip } from '../Wizard/BeatsStrip'
 import { NumField, Spinner } from '../Wizard/fields'
 import { NavButton } from '../Wizard/StepShell'
@@ -17,6 +18,8 @@ export interface AudioTrimmerProps {
   stage: AudioStage
   onUpload: (file: File) => void
   onClear: () => void
+  /** Carry on without waiting for the transcription. */
+  onSkip: () => void
   snippet: Snippet
   onSnippet: (snippet: Snippet) => void
   songDuration: number | null
@@ -87,12 +90,7 @@ export function AudioTrimmer(props: AudioTrimmerProps) {
         {!done && !busy && <span className="text-sm text-zinc-500">MP3, WAV, M4A, FLAC or OGG</span>}
       </div>
 
-      {stage.stage === 'analyzing' && (
-        <p className="flex items-center gap-3 text-sm text-zinc-300" aria-live="polite">
-          <Spinner />
-          Finding the beat and writing out your lyrics. About a minute on most laptops, faster the second time.
-        </p>
-      )}
+      {stage.stage === 'analyzing' && <Listening result={stage.result} onSkip={props.onSkip} />}
 
       {stage.stage === 'error' && (
         <p role="alert" className="rounded-xl bg-red-500/10 px-4 py-3 text-sm text-red-300 ring-1 ring-red-400/30">
@@ -102,6 +100,11 @@ export function AudioTrimmer(props: AudioTrimmerProps) {
 
       {done && result && (
         <div className="space-y-5">
+          {result.warning && (
+            <p role="status" className="rounded-xl bg-amber-500/10 px-4 py-3 text-sm text-amber-100 ring-1 ring-amber-400/30">
+              {result.warning}
+            </p>
+          )}
           <dl className="grid grid-cols-3 gap-3">
             {[
               ['Tempo', result.bpm ? `${Math.round(result.bpm)} BPM` : '–'],
@@ -130,8 +133,10 @@ export function AudioTrimmer(props: AudioTrimmerProps) {
               windowEnd={end}
               currentTime={player.time}
               onSeek={player.seek}
+              voiced={result.voiced}
+              onMove={(start, duration) => props.onSnippet(clampSnippet({ start, duration }))}
             />
-            <p className="mt-2 text-xs text-zinc-500">Click the strip to jump. The highlighted part is what goes in your video.</p>
+            <p className="mt-2 text-xs text-zinc-500">The highlighted part goes in your video. Drag it to move it, drag its edges to resize, click anywhere else to listen from there.</p>
 
             <div className="mt-4 flex flex-wrap items-center gap-2">
               <NavButton variant="secondary" onClick={player.toggle} disabled={!player.ready} aria-label={player.playing ? 'Pause' : 'Play'}>
@@ -174,6 +179,35 @@ export function AudioTrimmer(props: AudioTrimmerProps) {
           </section>
         </div>
       )}
+    </div>
+  )
+}
+
+const STAGES = [
+  { id: 'beats', label: 'Finding the beat' },
+  { id: 'vocals', label: 'Separating the voice' },
+  { id: 'lyrics', label: 'Writing out the lyrics' },
+] as const
+
+function Listening({ result, onSkip }: { result: AnalysisResult | null; onSkip: () => void }) {
+  const at = Math.max(0, STAGES.findIndex((s) => s.id === (result?.stage ?? 'beats')))
+  return (
+    <div className="space-y-4 rounded-xl bg-white/[0.03] p-5 ring-1 ring-white/10" aria-live="polite">
+      <ol className="space-y-2">
+        {STAGES.map((s, i) => (
+          <li key={s.id} className={`flex items-center gap-3 text-sm ${i === at ? 'text-white' : 'text-zinc-500'}`}>
+            <span className="flex w-4 justify-center">{i < at ? <Check size={14} aria-label="done" /> : i === at ? <Spinner /> : null}</span>
+            {s.label}
+            {i === at && s.id === 'lyrics' && result && <span className="font-mono text-xs tabular-nums text-zinc-400">{Math.round(result.progress * 100)}%</span>}
+          </li>
+        ))}
+      </ol>
+      <p className="text-xs text-zinc-500">A few minutes for a full song the first time (a graphics card makes it quicker). It’s remembered after that.</p>
+      {at > 0 && result?.duration ? (
+        <NavButton variant="secondary" onClick={onSkip}>
+          Skip, I’ll add the lyrics myself
+        </NavButton>
+      ) : null}
     </div>
   )
 }
