@@ -1,4 +1,5 @@
 {
   "version": "1.6.1",
-  "sha256": "d395dbee0ce91cbc365623f6a45a54b743492700dad55bb7d627cfd7b7734a9f"
+  "sha256": "d395dbee0ce91cbc365623f6a45a54b743492700dad55bb7d627cfd7b7734a9f",
+  "scan": { "flagged": 0, "engines": 70, "date": "24 December 2026" }
 }
