@@ -15,7 +15,7 @@ const STEPS = [
   { id: 'song', name: 'Song', title: 'Drop in your song.', body: 'Pick the 15 or 30 seconds you want. Onbeat finds the tempo and every beat, then writes out the words of that part.', alt: 'The Song step: the tempo, the beats and the chosen 15 seconds marked on the song' },
   { id: 'footage', name: 'Footage', title: 'Add your footage.', body: 'Upload clips or paste a YouTube link. Star the moments you love, or let Onbeat pick them.', alt: 'The Footage step: two clips selected, with favourite moments starred in one of them' },
   { id: 'style', name: 'Style', title: 'Pick a look.', body: 'You see all five looks on your own lyrics and footage. Then choose the shape, colours, font and cuts.', alt: 'The Style step: five looks playing over the footage, with shape and colour choices below' },
-  { id: 'lyrics', name: 'Lyrics', title: 'Fix any word.', body: 'Heard it wrong? Type over it. Make one word big, give it its own font, or paste in your own lyrics.', alt: 'The Lyrics step: every word in its own box, with the word “sky” selected and made big' },
+  { id: 'lyrics', name: 'Lyrics', title: 'Fix any word.', body: 'Heard it wrong? Type over it. Make one word big, give it its own font, or paste in your own lyrics.', alt: 'The Lyrics step: every word in its own box, with the word “picking” selected and made big' },
   { id: 'export', name: 'Export', title: 'Watch it. Save it. Post it.', body: 'Check the preview, make the MP4 and save any frame as your cover. No watermark.', alt: 'The Export step: the finished lyric video, with Download MP4 and Save this frame as the cover' },
 ]
 
