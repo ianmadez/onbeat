@@ -1,40 +1,23 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 
-import { LyricPreview } from '@app/components/Lyric/LyricPreview'
 import { PRESETS } from '@app/components/Lyric/presets'
 import { ReelsFrame } from '@app/components/Lyric/ReelsFrame'
 
-/** Each style shown in a font that suits it (all free Google Fonts). */
+import { DemoVideo } from './DemoVideo'
+
+/** The font each demo was exported in. */
 const FONT_FOR: Record<string, string> = {
-  'accent-build': 'Archivo Black',
+  'accent-build': 'Anton',
   'hero-word': 'Anton',
   'echo-stack': 'Bebas Neue',
-  'confetti-type': 'Space Mono',
-  'grain-stamp': 'Oswald',
+  'confetti-type': 'Archivo Black',
+  'grain-stamp': 'Archivo Black',
 }
 
-const BPM = 92 // JID "Lauder" chorus, 4/4
-const CYCLE_MS = 6500
-
-const reducedMotion = () =>
-  typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
-
-/**
- * Landing-page demo: a Reels-style phone cycling through every lyric style at
- * 92 BPM. Picking a style pauses the cycle for a while so it can be studied.
- */
+/** A phone playing one real export per look. Picking a look keeps it on repeat. */
 export function ReelsDemo() {
   const [index, setIndex] = useState(0)
-  const [pausedUntil, setPausedUntil] = useState(0)
-
-  useEffect(() => {
-    if (reducedMotion()) return
-    const id = window.setInterval(() => {
-      if (Date.now() < pausedUntil) return
-      setIndex((i) => (i + 1) % PRESETS.length)
-    }, CYCLE_MS)
-    return () => window.clearInterval(id)
-  }, [pausedUntil])
+  const [picked, setPicked] = useState(false)
 
   const preset = PRESETS[index]!
   const font = FONT_FOR[preset.id] ?? 'Anton'
@@ -42,10 +25,14 @@ export function ReelsDemo() {
   return (
     <figure className="mx-auto w-full max-w-[340px]">
       <div className="rounded-[34px] bg-black p-2.5 shadow-[0_40px_80px_-30px_rgba(0,0,0,0.95)] ring-1 ring-white/15">
-        <ReelsFrame className="rounded-[26px]" username="onbeat.demo" caption="made in 3 clicks with Onbeat" audio="Demo · 92 BPM">
-          {/* key re-mounts so each style starts its phrase from the top */}
-          {/* no words passed: plays the built-in sample line with its real 16th-note flow */}
-          <LyricPreview key={preset.id} preset={preset.id} fontFamily={font} bpm={BPM} centered />
+        <ReelsFrame className="rounded-[26px]" username="onbeat.demo" caption="made with Onbeat" audio="Demo · 92 BPM">
+          <DemoVideo
+            key={preset.id}
+            look={preset.id}
+            label={`Lyric video made in Onbeat with the ${preset.name} look`}
+            loop={picked}
+            onEnded={() => setIndex((i) => (i + 1) % PRESETS.length)}
+          />
         </ReelsFrame>
       </div>
 
@@ -59,7 +46,7 @@ export function ReelsDemo() {
               aria-selected={i === index}
               onClick={() => {
                 setIndex(i)
-                setPausedUntil(Date.now() + 20_000)
+                setPicked(true)
               }}
               className={`rounded-full px-3 py-1 text-xs transition ${
                 i === index ? 'bg-white text-ink' : 'text-zinc-400 ring-1 ring-white/15 hover:text-white'

@@ -1,6 +1,6 @@
-import { LyricPreview } from '@app/components/Lyric/LyricPreview'
 import { PRESETS } from '@app/components/Lyric/presets'
 
+import { DemoVideo } from './DemoVideo'
 import { Developers, Roadmap } from './Roadmap'
 import { ReelsDemo } from './ReelsDemo'
 import { Safety } from './Safety'
@@ -12,9 +12,11 @@ const DOWNLOAD = `${REPO}/releases/latest/download/Onbeat.exe`
 const ZIP = `${REPO}/releases/latest/download/Onbeat.zip`
 
 const STEPS = [
-  { n: '01', title: 'Skip the subscription.', body: 'Download one small file. No account, no free trial, no “Pro” tier waiting to ambush you at export.' },
-  { n: '02', title: 'Double-click. Walk away.', body: 'It sets itself up while you pick your song and footage. After that it opens in seconds, on your own machine.' },
-  { n: '03', title: 'Feed it your song.', body: 'Your track, any clip, and it cuts on your beat. No watermark, no upload, nobody taking a cut of your views.' },
+  { id: 'song', name: 'Song', title: 'Drop in your song.', body: 'Pick the 15 or 30 seconds you want. Onbeat finds the tempo and every beat, then writes out the words of that part.', alt: 'The Song step: the tempo, the beats and the chosen 15 seconds marked on the song' },
+  { id: 'footage', name: 'Footage', title: 'Add your footage.', body: 'Upload clips or paste a YouTube link. Star the moments you love, or let Onbeat pick them.', alt: 'The Footage step: two clips selected, with favourite moments starred in one of them' },
+  { id: 'style', name: 'Style', title: 'Pick a look.', body: 'You see all five looks on your own lyrics and footage. Then choose the shape, colours, font and cuts.', alt: 'The Style step: five looks playing over the footage, with shape and colour choices below' },
+  { id: 'lyrics', name: 'Lyrics', title: 'Fix any word.', body: 'Heard it wrong? Type over it. Make one word big, give it its own font, or paste in your own lyrics.', alt: 'The Lyrics step: every word in its own box, with the word “sky” selected and made big' },
+  { id: 'export', name: 'Export', title: 'Watch it. Save it. Post it.', body: 'Check the preview, make the MP4 and save any frame as your cover. No watermark.', alt: 'The Export step: the finished lyric video, with Download MP4 and Save this frame as the cover' },
 ]
 
 const FEATURES = [
@@ -62,6 +64,7 @@ export function Landing() {
             <span className="font-display text-2xl font-semibold tracking-tight text-white">onbeat</span>
           </a>
           <nav className="flex items-center gap-2 text-sm">
+            <a href="#how" className="hidden rounded-lg px-3 py-2 text-zinc-300 hover:text-white sm:inline">How it works</a>
             <a href="#safety" className="hidden rounded-lg px-3 py-2 text-zinc-300 hover:text-white sm:inline">Safety</a>
             <a href="#roadmap" className="hidden rounded-lg px-3 py-2 text-zinc-300 hover:text-white sm:inline">Roadmap</a>
             <a href="#developers" className="hidden rounded-lg px-3 py-2 text-zinc-300 hover:text-white sm:inline">Developers</a>
@@ -85,48 +88,47 @@ export function Landing() {
               <span className="mt-1 block text-sm text-zinc-500">Ian, the guy who made it</span>
             </p>
             <p className="mt-6 max-w-lg text-lg leading-relaxed text-zinc-300">
-              Drop in your song and any footage. Onbeat finds the beat, writes out your lyrics and cuts a 9:16 lyric video that hits on every bar. Ready for Reels, TikTok and Shorts.
+              Drop in your song and any footage. Onbeat finds the beat, writes out your lyrics and cuts a lyric video that moves with it. Ready for Reels, TikTok, Shorts and YouTube.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-3">
               <PrimaryCta />
               <a href="#how" className="rounded-xl px-5 py-3 text-base text-zinc-300 ring-1 ring-white/15 hover:text-white hover:ring-white/35">
-                How it works
+                See the five steps
               </a>
             </div>
             <p className="mt-4 text-sm text-zinc-500">
-              Version {release.version} for Windows 10 and 11, about 2 MB. Prefer a folder you can move? <a href={ZIP} className="text-zinc-300 underline underline-offset-2 hover:text-white">Get the zip</a>.
+              No account, no watermark. Version {release.version} for Windows 10 and 11, about 2 MB. Prefer a folder you can move? <a href={ZIP} className="text-zinc-300 underline underline-offset-2 hover:text-white">Get the zip</a>.
             </p>
           </div>
           <ReelsDemo />
         </section>
 
-        {/* How it works */}
-        <section id="how" aria-labelledby="how-h" className="border-t border-white/10 py-20">
-          <h2 id="how-h" className="text-3xl text-white sm:text-4xl">Labels pay editors. You get three clicks.</h2>
-          <ol className="mt-10 grid gap-8 md:grid-cols-3">
-            {STEPS.map((s) => (
-              <li key={s.n} className="relative">
-                <span aria-hidden className="numeral-outline font-display text-7xl leading-none font-bold">{s.n}</span>
-                <h3 className="mt-3 text-xl text-white">{s.title}</h3>
-                <p className="mt-2 leading-relaxed text-zinc-400">{s.body}</p>
+        {/* The five steps, on the real app */}
+        <section id="how" aria-labelledby="how-h" className="scroll-mt-8 border-t border-white/10 py-20">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <h2 id="how-h" className="text-3xl text-white sm:text-4xl">What you’re actually clicking.</h2>
+            <p className="max-w-md text-zinc-400">Labels pay editors. You get five steps. These are real screenshots, start to finish.</p>
+          </div>
+          <ol className="mt-12 space-y-16 lg:space-y-24">
+            {STEPS.map((s, i) => (
+              <li key={s.id} className="grid items-start gap-6 lg:grid-cols-[1fr_2.3fr] lg:gap-10">
+                <div className="lg:sticky lg:top-10">
+                  <span aria-hidden className="numeral-outline font-display text-7xl leading-none font-bold">0{i + 1}</span>
+                  <p className="label mt-4">{s.name}</p>
+                  <h3 className="mt-2 text-2xl text-white">{s.title}</h3>
+                  <p className="mt-2 max-w-md leading-relaxed text-zinc-400">{s.body}</p>
+                </div>
+                <picture className="block overflow-hidden rounded-2xl ring-1 ring-white/10">
+                  {/* phones get just the step itself, big enough to read */}
+                  <source media="(max-width: 639px)" srcSet={`/screens/step-${i + 1}-${s.id}-phone.webp`} width={900} height={1010} />
+                  <img src={`/screens/step-${i + 1}-${s.id}.webp`} width={1600} height={1066} loading="lazy" alt={s.alt} className="block h-auto w-full" />
+                </picture>
               </li>
             ))}
           </ol>
-        </section>
-
-        {/* Inside the app */}
-        <section aria-labelledby="app-h" className="border-t border-white/10 py-20">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <h2 id="app-h" className="text-3xl text-white sm:text-4xl">What you’re actually clicking.</h2>
-            <p className="max-w-md text-zinc-400">Five steps down the left, your video live on the right. That’s the whole app.</p>
-          </div>
-          <div className="mt-10 grid gap-5 lg:grid-cols-[1.6fr_1fr]">
-            <figure className="overflow-hidden rounded-2xl ring-1 ring-white/10">
-              <img src="/screens/step-3-style.webp" width={1600} height={1100} loading="lazy" alt="Onbeat's Style step: five lyric styles, a font picker with Google Fonts search, and a live Reels-style preview" className="block h-auto w-full" />
-            </figure>
-            <figure className="overflow-hidden rounded-2xl ring-1 ring-white/10">
-              <img src="/screens/step-1-song.webp" width={1600} height={1100} loading="lazy" alt="Onbeat's first step: choose your song, with the lyric preview playing on the right" className="block h-full w-full object-cover object-left-top" />
-            </figure>
+          <div className="mt-16 flex flex-wrap items-center justify-center gap-x-6 gap-y-3 text-center">
+            <PrimaryCta />
+            <p className="text-zinc-400">Double-click it, and it sets itself up while you pick your song and footage.</p>
           </div>
         </section>
 
@@ -134,12 +136,12 @@ export function Landing() {
         <section aria-labelledby="styles-h" className="border-t border-white/10 py-20">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <h2 id="styles-h" className="text-3xl text-white sm:text-4xl">Five looks. Any font.</h2>
-            <p className="max-w-md text-zinc-400">Every style moves with your vocal and works with whatever font you choose.</p>
+            <p className="max-w-md text-zinc-400">Same song, same footage, straight out of Onbeat. Each look works with whatever font you choose.</p>
           </div>
           <ul className="mt-10 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
             {PRESETS.map((p) => (
               <li key={p.id}>
-                <LyricPreview preset={p.id} fontFamily="Outfit" compact className="rounded-xl ring-1 ring-white/10" />
+                <DemoVideo look={p.id} label={`The ${p.name} look on a real export`} className="rounded-xl ring-1 ring-white/10" />
                 <h3 className="mt-3 font-sans text-base font-semibold tracking-normal text-white">{p.name}</h3>
                 <p className="mt-1 text-sm leading-snug text-zinc-500">{p.blurb}</p>
               </li>
@@ -161,8 +163,6 @@ export function Landing() {
         </section>
 
         <Safety repo={REPO} />
-        <Roadmap />
-        <Developers repo={REPO} />
 
         {/* FAQ */}
         <section aria-labelledby="faq-h" className="border-t border-white/10 py-20">
@@ -191,8 +191,12 @@ export function Landing() {
           </div>
         </section>
 
+        {/* For the curious, after everyone else has what they came for */}
+        <Roadmap />
+        <Developers repo={REPO} />
+
         <footer className="flex flex-wrap items-center justify-between gap-4 border-t border-white/10 py-8 text-sm text-zinc-500">
-          <span>Onbeat · free and open source</span>
+          <span>Onbeat · free and open source · demo footage from NASA</span>
           <span className="flex gap-4">
             <a href={REPO} className="hover:text-white">Source</a>
             <a href="#safety" className="hover:text-white">Safety and privacy</a>
