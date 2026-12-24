@@ -13,6 +13,7 @@ from ..core.config import get_settings
 from ..models.timeline import CamelModel
 from ..services import library
 from ..services.audio import analysis
+from ..services.audio.transcriber import Word
 
 router = APIRouter(prefix="/api/audio", tags=["audio"])
 
@@ -39,6 +40,10 @@ class AnalysisResult(CamelModel):
     id: str
     status: str
     error: str | None = None
+    stage: str = "beats"
+    progress: float = 0.0
+    warning: str | None = None
+    voiced: list[tuple[float, float]] = Field(default_factory=list)
     beats: list[BeatOut] = Field(default_factory=list)
     words: list[WordOut] = Field(default_factory=list)
     bpm: float | None = None
@@ -96,11 +101,43 @@ def _to_result(job_id: str) -> AnalysisResult:
         id=job.id,
         status=job.status,
         error=job.error,
+        stage=job.stage,
+        progress=job.progress,
+        warning=job.warning,
+        voiced=[(v[0], v[1]) for v in job.voiced],
         beats=[BeatOut(**b) for b in job.beats],
         words=[WordOut(**w) for w in job.words],
         bpm=job.bpm,
         duration=job.duration,
     )
+
+
+class AlignRequest(CamelModel):
+    """Typed lyrics for ``[start, end]`` of the song (seconds)."""
+
+    text: str
+    start: float
+    end: float
+    heard: list[WordOut] = Field(default_factory=list)
+    language: str | None = None
+
+
+@router.post("/{asset_id}/align", response_model=list[WordOut])
+async def align_typed_lyrics(asset_id: str, req: AlignRequest) -> list[WordOut]:
+    """Work out when each typed word is sung."""
+    asset = library.load_asset(library.AUDIO_KIND, asset_id)
+    if asset is None or not Path(asset.path).is_file():
+        raise HTTPException(status_code=404, detail="Audio asset not found")
+    if req.end - req.start < 0.2:
+        raise HTTPException(status_code=400, detail="That part of the song is too short")
+    heard = [Word(w.text, w.start, w.end) for w in req.heard]
+    try:
+        words = await asyncio.to_thread(
+            analysis.align_typed, asset.path, req.text, req.start, req.end, heard, req.language
+        )
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"Couldn't match those lyrics to the song: {exc}") from exc
+    return [WordOut(text=w.text, start=w.start, end=w.end) for w in words]
 
 
 @router.get("/{asset_id}/file")

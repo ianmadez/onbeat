@@ -25,21 +25,15 @@ def separate_vocals(
 
     audio_path = Path(audio_path)
     out_dir = Path(out_dir)
-    device = "cuda" if torch.cuda.is_available() else "cpu"
-
-    demucs.separate.main(
-        [
-            "-n",
-            model,
-            "--two-stems",
-            two_stems,
-            "-d",
-            device,
-            str(audio_path),
-            "-o",
-            str(out_dir),
-        ]
-    )
+    args = ["-n", model, "--two-stems", two_stems, "-o", str(out_dir), str(audio_path)]
+    if torch.cuda.is_available():
+        try:
+            demucs.separate.main(["-d", "cuda", *args])
+        except (RuntimeError, SystemExit):  # small cards run out of memory: slower, but works
+            torch.cuda.empty_cache()
+            demucs.separate.main(["-d", "cpu", *args])
+    else:
+        demucs.separate.main(["-d", "cpu", *args])
     gc.collect()
     if torch.cuda.is_available():
         torch.cuda.empty_cache()
