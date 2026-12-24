@@ -1,6 +1,6 @@
 # Next features
 
-For a strong public release (Python app, in this order). Saved 2026-12-24, not started.
+For a strong public release (Python app, in this order). Saved 2026-12-24. All eight shipped in 1.5.0.
 
 1. **Projects that save themselves.** Closing the window loses the song part, lyrics and style today. Autosave, plus a "Recent" list on step 1.
 2. **Cuts on the hardest hits.** Use onset strength for "Automatic" cuts, so drops and snares get the big transitions.

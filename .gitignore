@@ -27,6 +27,7 @@ Thumbs.db
 # Local state
 backend/storage/
 storage/cache/
+storage/projects/
 storage/fonts/
 storage/scenepacks/
 *.db

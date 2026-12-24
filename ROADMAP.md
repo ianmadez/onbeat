@@ -2,7 +2,7 @@
 
 Status board. Every item links to the doc that holds its details. Newest decisions are in [docs/decisions.md](docs/decisions.md).
 
-**Now:** Ian's visual walk of 1.4.1; install the Vercel GitHub App for auto-deploys.
+**Now:** Ian's visual walk of 1.5.0; the Rust app shell (Phase 4); install the Vercel GitHub App for auto-deploys.
 
 ## Phase 0: Foundations (done)
 - [x] README, CLAUDE.md, roadmap and docs (2026-11-30)
@@ -19,11 +19,15 @@ Status board. Every item links to the doc that holds its details. Newest decisio
 - [x] Missed verses are flagged; typed lyrics are timed automatically (2026-12-24)
 - [x] Only the picked part is transcribed, in the background (2026-12-24)
 - [ ] Tune presets on real footage after Ian's visual walk
-- [ ] Cuts on the song's strongest hits (onset strength), not just evenly spaced beats
+- [x] Cuts on the song's hardest hits, favourite moments, shuffle; black and blurred stretches skipped (2026-12-24)
+- [x] Colours and palettes, big words, real look previews (2026-12-24)
+- [x] Other languages and a larger listening model (2026-12-24)
+- [x] 1:1 and 16:9 exports, cover image (2026-12-24)
 
 ## Phase 1.5: UI and UX pass
 - [x] First pass (2026-11-30): ink and grain stage, Outfit type, blue-gradient actions, tracklist steps, always-on 9:16 lyric monitor, style and font pickers: [docs/ui-pass.md](docs/ui-pass.md)
 - [x] Second pass (2026-12-24): draggable part, analysis progress with skip, text-first lyrics, automatic preview in Export
+- [x] Projects that save themselves, with a list on the Song step (2026-12-24)
 - [x] Finished videos tab: watch, download, delete (2026-12-24)
 - [ ] Ian's visual walk, then a polish round on the other steps (Song, Footage, Lyrics, Export)
 
@@ -38,8 +42,10 @@ Status board. Every item links to the doc that holds its details. Newest decisio
 - [x] MIT licence
 - [x] v0.1.0 released, download button live
 
+## Phase 4: One Onbeat.exe
+Rust for the window, setup, updates and starting Python. Python keeps the audio AI and the video engine.
+- [ ] `Onbeat.exe` in place of the two .bat files and PowerShell scripts
+
 ## Later
-- Next features, in order: [docs/next-features.md](docs/next-features.md)
 - Multi-scene exports (render currently uses `scenes[0]` only)
-- 16:9 and 1:1 output presets
 - Mac installer

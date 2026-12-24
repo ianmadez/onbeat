@@ -2,6 +2,26 @@
 
 Newest first. One entry per choice: what, why, what we gave up.
 
+## 2026-12-24: "Best" listening is Whisper large-v3-turbo, and it's opt-in
+**What:** Standard stays Whisper small. Best downloads about 1.6 GB on first use and is suggested only from 5.5 GB of graphics memory. No new packages.
+**Why:** It hears some songs better and some not (on the test song it fixed a few lines and broke others), and it is slower on a small card.
+**Gave up:** picking it automatically.
+
+## 2026-12-24: Look previews are real renders
+**What:** The Style step shows 3 s from the real renderer for each look. The CSS sketch only fills in until it's ready, or when there are no words or footage yet.
+**Why:** The sketch never matched the export exactly, least of all with palettes, big words and other shapes.
+**Gave up:** about 1.5 s of work per look when something changes.
+
+## 2026-12-24: Projects are plain JSON files, saved by themselves
+**What:** One file per song upload in `storage/projects`, no Save button. A project whose song was deleted isn't listed.
+**Why:** Closing the window used to lose the part, lyrics and style.
+**Gave up:** named versions and undo history.
+
+## 2026-12-24: Square and wide videos keep the lyrics in a centre column
+**What:** The looks are laid out as for 9:16 in a centred column 80% of the height wide.
+**Why:** One layout to tune, and lines stay short enough to read.
+**Gave up:** using the full width of a 16:9 frame.
+
 ## 2026-12-24: Only the picked part of the song is listened to
 **What:** Upload finds the beat only. Pressing Next on the Song step writes out the lyrics of the chosen part, in the background, while the artist picks footage and style. Heard stretches are cached and joined when the part moves; "Whole song" still works.
 **Why:** Ian: listening to a whole song for a 15 s video wasted minutes (about 5 on a GTX 1650, now about 1).
