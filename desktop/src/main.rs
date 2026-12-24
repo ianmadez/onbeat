@@ -221,6 +221,7 @@ fn start(paths: &Arc<Paths>, engine: &Shared, send: &EventLoopProxy<Do>) -> net:
         std::fs::create_dir_all(paths.runtime()).map_err(|e| e.to_string())?;
         update::install(paths, &mut tell)?; // just the exe was downloaded
     }
+    update::settle(paths);
     let ready = setup::basics(paths, &mut tell)?;
     let ai = setup::ai_ready(paths, &ready);
     setup::write_status(paths, ai, if ai { "" } else { "Getting the audio AI ready" }, None, None);

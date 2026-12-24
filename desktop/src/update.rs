@@ -104,6 +104,25 @@ pub fn renew_exe(p: &Paths) -> PathBuf {
     me
 }
 
+/// The exe was downloaded on its own: keep a copy with the rest of Onbeat, and
+/// put that in the Start menu, so the download can be thrown away.
+pub fn settle(p: &Paths) {
+    let me = std::env::current_exe().unwrap_or_default();
+    let home = p.root.join("Onbeat.exe");
+    if me.parent() == Some(p.root.as_path()) {
+        return;
+    }
+    let fresh = fs::read(p.app().join("Onbeat.exe")).unwrap_or_default();
+    if !fresh.is_empty() && fs::read(&home).ok().as_ref() != Some(&fresh) {
+        let _ = fs::write(&home, fresh);
+    }
+    let Some(menu) = std::env::var_os("APPDATA") else { return };
+    let link = Path::new(&menu).join("Microsoft/Windows/Start Menu/Programs/Onbeat.lnk");
+    if !link.exists() && home.is_file() {
+        crate::win::shortcut(&link, &home);
+    }
+}
+
 fn old_exe(me: &Path) -> PathBuf {
     me.with_extension("old")
 }

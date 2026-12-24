@@ -63,3 +63,17 @@ def test_models_are_let_go_when_idle(monkeypatch):
         analysis._let_go()
     assert calls == [1], "never while they're in use"
     transcriber.release_models()  # nothing loaded: nothing to do
+
+
+def test_no_library_reports_usage():
+    import subprocess
+    import sys
+
+    code = (
+        "import app; from huggingface_hub import constants; from pathlib import Path; import importlib.util as u, os;"
+        "assert constants.HF_HUB_DISABLE_TELEMETRY; assert os.environ['PYANNOTE_METRICS_ENABLED'] == 'false';"
+        "p = Path(u.find_spec('pyannote.audio').origin).parent / 'telemetry' / 'metrics.py';"
+        "assert 'PYANNOTE_METRICS_ENABLED' in p.read_text(encoding='utf-8'), 'the switch has moved'"
+    )
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr

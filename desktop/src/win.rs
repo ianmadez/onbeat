@@ -31,6 +31,15 @@ pub fn quiet(program: &Path) -> Command {
     cmd
 }
 
+pub fn shortcut(link: &Path, to: &Path) {
+    let script = "$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:ONBEAT_LINK); $s.TargetPath = $env:ONBEAT_TO; $s.Save()";
+    let _ = quiet(Path::new("powershell.exe"))
+        .args(["-NoProfile", "-Command", script])
+        .env("ONBEAT_LINK", link)
+        .env("ONBEAT_TO", to)
+        .status();
+}
+
 /// Windows ends the child, and everything it started, when we're gone, even
 /// after a crash.
 pub fn die_with_us(child: &Child) {
