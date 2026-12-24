@@ -2,7 +2,7 @@
 
 Status board. Every item links to the doc that holds its details. Newest decisions are in [docs/decisions.md](docs/decisions.md).
 
-**Now:** Ian's visual walk of 1.5.0; the Rust app shell (Phase 4); install the Vercel GitHub App for auto-deploys.
+**Now:** Ian's visual walk of 1.6.0; install the Vercel GitHub App for auto-deploys.
 
 ## Phase 0: Foundations (done)
 - [x] README, CLAUDE.md, roadmap and docs (2026-11-30)
@@ -44,7 +44,8 @@ Status board. Every item links to the doc that holds its details. Newest decisio
 
 ## Phase 4: One Onbeat.exe
 Rust for the window, setup, updates and starting Python. Python keeps the audio AI and the video engine.
-- [ ] `Onbeat.exe` in place of the two .bat files and PowerShell scripts
+- [x] `Onbeat.exe` in place of the two .bat files and PowerShell scripts (2026-12-24): [docs/install.md](docs/install.md)
+- [ ] Code signing, so Windows doesn't warn
 
 ## Later
 - Multi-scene exports (render currently uses `scenes[0]` only)

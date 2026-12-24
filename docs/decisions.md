@@ -2,6 +2,11 @@
 
 Newest first. One entry per choice: what, why, what we gave up.
 
+## 2026-12-24: One Onbeat.exe in Rust; Python keeps the audio AI and the video engine
+**What:** `desktop/` is a small Rust program (tao + wry for the window, ureq for downloads, zip, windows-sys; pinned in `desktop/Cargo.lock`). It replaces the .bat files and PowerShell scripts. The audio AI installs while Onbeat is already open.
+**Why:** One thing to double-click, its own window, downloads that resume, updates from inside the app.
+**Gave up:** a Rust web server in front of Python that closes it when idle. The server alone is small; the listening models are what holds memory, so those are let go after 5 idle minutes instead. No code signing, so SmartScreen asks once.
+
 ## 2026-12-24: "Best" listening is Whisper large-v3-turbo, and it's opt-in
 **What:** Standard stays Whisper small. Best downloads about 1.6 GB on first use and is suggested only from 5.5 GB of graphics memory. No new packages.
 **Why:** It hears some songs better and some not (on the test song it fixed a few lines and broke others), and it is slower on a small card.

@@ -16,9 +16,9 @@ Drop in a track and some footage. Onbeat finds the beat, transcribes your lyrics
 
 1. Download **[Onbeat.zip](https://github.com/ianmadez/onbeat/releases/latest/download/Onbeat.zip)** (also on [getonbeat.vercel.app](https://getonbeat.vercel.app)).
 2. Unzip it anywhere, for example your Desktop.
-3. Double-click **`Start Onbeat.bat`**.
+3. Double-click **`Onbeat.exe`**.
 
-The first launch sets itself up, one time only. It reuses anything already on your PC (Python, ffmpeg, uv, AI models) and downloads only what's missing. After that it opens straight to the app in your browser. To update, double-click **`Update Onbeat.bat`**.
+The first launch sets itself up, one time only. It reuses anything already on your PC (Python, ffmpeg, uv, AI models) and downloads only what's missing. After that it opens in seconds, in its own window. A button at the top of the window tells you when there is a newer version. Windows may warn that it does not know the program: choose "More info", then "Run anyway".
 
 **You'll need:** Windows 10 or 11 and 8 GB of RAM. Disk: about 2.5 GB without an NVIDIA GPU or about 5 GB with one, plus about 1 GB of AI models on your first song. An NVIDIA GPU makes analysis much faster but isn't required.
 

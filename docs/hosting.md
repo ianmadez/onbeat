@@ -30,7 +30,7 @@ The download page should have: one big button that detects Windows or Mac, a 3-s
 New projects need the paid Blaze plan for Cloud Storage, and egress is billed per GB. A 100 MB zip × 10k downloads ≈ 1 TB, which costs real money. GitHub Releases does the same job for free.
 
 ## Your repo idea, adjusted
-The repo is fine as the **source**. It just shouldn't be the **download**. Users get a Release zip with `Start Onbeat.bat` ([install.md](install.md)), and the repo stays for contributors.
+The repo is fine as the **source**. It just shouldn't be the **download**. Users get a Release zip with `Onbeat.exe` ([install.md](install.md)), and the repo stays for contributors.
 
 ## Later, if you want a "try in browser" demo
 A hosted demo that renders one fixed 10-second sample is cheap to fake with a pre-rendered video. A real cloud render tier would be a paid product, not this free app.

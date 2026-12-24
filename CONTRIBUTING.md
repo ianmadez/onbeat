@@ -39,3 +39,5 @@ Open the PR with a contact sheet screenshot so we can see it.
 - Keep it free and local: no paid APIs, no accounts.
 - Only add fonts or assets whose licence allows redistribution.
 - Small PRs with a clear "why" get merged fastest.
+
+The Windows app around it (`desktop/`, Rust) is only needed for releases: `cd desktop; cargo test`. See [docs/install.md](docs/install.md).

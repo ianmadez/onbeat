@@ -25,6 +25,7 @@ Ian is a developer: keep it short and plain. Start each session with `ROADMAP.md
 | Render | `backend/app/services/renderer/engine.py` |
 | Timeline schema | `backend/app/models/timeline.py` ⇄ `frontend/src/types/timeline.ts` ⇄ `docs/schema/` (keep all three in sync) |
 | UI | `frontend/src/` (React 19 + Vite + Tailwind 4) |
+| Desktop app | `desktop/` (Rust: window, setup, updates, starts Python) |
 
 ## Running it
 `start.bat` in the root starts the backend (:8000) and frontend (:5173) and opens the app.
