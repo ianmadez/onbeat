@@ -3,41 +3,39 @@ import { PRESETS } from '@app/components/Lyric/presets'
 
 import { Developers, Roadmap } from './Roadmap'
 import { ReelsDemo } from './ReelsDemo'
+import { Safety } from './Safety'
+import release from './release.json'
 
 const REPO = 'https://github.com/ianmadez/onbeat'
 const KOFI = 'https://ko-fi.com/ianmadezoss'
-/** Flip to true once v0.1.0 ships an Onbeat.zip release asset. */
-const DOWNLOAD_READY = true
-const DOWNLOAD = `${REPO}/releases/latest/download/Onbeat.zip`
+const DOWNLOAD = `${REPO}/releases/latest/download/Onbeat.exe`
+const ZIP = `${REPO}/releases/latest/download/Onbeat.zip`
 
 const STEPS = [
-  { n: '01', title: 'Skip the subscription.', body: 'Download a zip. No account, no free trial, no “Pro” tier waiting to ambush you at export.' },
-  { n: '02', title: 'Double-click. Walk away.', body: 'It sets itself up while you write the next verse. After that it opens in seconds, on your own machine.' },
+  { n: '01', title: 'Skip the subscription.', body: 'Download one small file. No account, no free trial, no “Pro” tier waiting to ambush you at export.' },
+  { n: '02', title: 'Double-click. Walk away.', body: 'It sets itself up while you pick your song and footage. After that it opens in seconds, on your own machine.' },
   { n: '03', title: 'Feed it your song.', body: 'Your track, any clip, and it cuts on your beat. No watermark, no upload, nobody taking a cut of your views.' },
 ]
 
 const FEATURES = [
-  { title: 'Cuts that hit', body: 'Your song’s beats drive the edit. Footage punches in on every beat and harder on every cut.' },
-  { title: 'Words land when you sing them', body: 'Lyrics are transcribed word by word and appear the moment they’re sung. Fix any word in the editor.' },
+  { title: 'Cuts that hit', body: 'Your song’s beats drive the edit. Shots change on the hardest hits, and you can star the moments you want in.' },
+  { title: 'Words land when you sing them', body: 'Lyrics are transcribed word by word and appear the moment they’re sung. Fix any word, make it big or give it its own font.' },
   { title: '1,900 fonts, or your own', body: 'Search Google Fonts inside the app or drop in a .ttf. The preview uses the same file as the export.' },
-  { title: 'Private by default', body: 'Everything runs on your computer. Your music never gets uploaded anywhere.' },
+  { title: 'Every shape', body: 'Tall for Reels, square for the feed, wide for YouTube. Save any frame as the cover.' },
 ]
 
 const FAQ = [
   { q: 'Is it really free?', a: 'Yes. No account, no watermark, no subscription. It’s open source. If it helps you, a Ko-fi tip keeps it growing.' },
   { q: 'What footage can I use?', a: 'Your own clips, or a YouTube link to a video you have the rights to use.' },
   { q: 'What do I need?', a: 'Windows 10 or 11 and 8 GB of RAM. Setup uses about 2.5 GB of disk without an NVIDIA GPU or about 5 GB with one, plus about 1 GB of AI models on your first song. A GPU makes analysis faster but isn’t required. Mac is on the roadmap.' },
-  { q: 'Which apps is it for?', a: 'It exports vertical 1080×1920 MP4s, ready for Reels, TikTok and Shorts.' },
+  { q: 'How do I remove it?', a: 'Delete the folder %LOCALAPPDATA%\\Onbeat and the Onbeat entry in the Start menu. Your songs and videos are in that folder, so save what you want to keep first. The AI models are in the .cache folder of your user folder.' },
+  { q: 'Which apps is it for?', a: 'It exports 1080p MP4s: tall (9:16) for Reels, TikTok and Shorts, square (1:1) for the feed and wide (16:9) for YouTube.' },
 ]
 
 function PrimaryCta({ className = '' }: { className?: string }) {
-  return DOWNLOAD_READY ? (
+  return (
     <a href={DOWNLOAD} className={`btn-primary inline-flex items-center justify-center rounded-xl px-6 py-3 text-base font-semibold ${className}`}>
-      Download for Windows
-    </a>
-  ) : (
-    <a href={REPO} className={`btn-primary inline-flex items-center justify-center rounded-xl px-6 py-3 text-base font-semibold ${className}`}>
-      Get it on GitHub
+      Download Onbeat.exe
     </a>
   )
 }
@@ -64,6 +62,7 @@ export function Landing() {
             <span className="font-display text-2xl font-semibold tracking-tight text-white">onbeat</span>
           </a>
           <nav className="flex items-center gap-2 text-sm">
+            <a href="#safety" className="hidden rounded-lg px-3 py-2 text-zinc-300 hover:text-white sm:inline">Safety</a>
             <a href="#roadmap" className="hidden rounded-lg px-3 py-2 text-zinc-300 hover:text-white sm:inline">Roadmap</a>
             <a href="#developers" className="hidden rounded-lg px-3 py-2 text-zinc-300 hover:text-white sm:inline">Developers</a>
             <a href={REPO} className="rounded-lg px-3 py-2 text-zinc-300 hover:text-white">GitHub</a>
@@ -95,7 +94,7 @@ export function Landing() {
               </a>
             </div>
             <p className="mt-4 text-sm text-zinc-500">
-              {DOWNLOAD_READY ? 'Windows 10/11 · no account · no watermark' : 'One-click Windows download lands with v0.1. Developers can run it from source today.'}
+              Version {release.version} for Windows 10 and 11, about 2 MB. Prefer a folder you can move? <a href={ZIP} className="text-zinc-300 underline underline-offset-2 hover:text-white">Get the zip</a>.
             </p>
           </div>
           <ReelsDemo />
@@ -161,6 +160,7 @@ export function Landing() {
           ))}
         </section>
 
+        <Safety repo={REPO} />
         <Roadmap />
         <Developers repo={REPO} />
 
@@ -195,6 +195,7 @@ export function Landing() {
           <span>Onbeat · free and open source</span>
           <span className="flex gap-4">
             <a href={REPO} className="hover:text-white">Source</a>
+            <a href="#safety" className="hover:text-white">Safety and privacy</a>
             <a href={`${REPO}/issues`} className="hover:text-white">Report a problem</a>
             <a href={KOFI} className="hover:text-white">Ko-fi</a>
           </span>

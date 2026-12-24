@@ -14,14 +14,16 @@ type Stage = {
 
 const SHIPPED: Stage = {
   id: 'shipped',
-  when: 'Shipped · v0.1',
-  title: 'The foundation',
+  when: 'Shipped',
+  title: 'Working today',
   tone: 'done',
   items: [
     { title: '5 lyric styles', body: 'Accent build, hero word, echo stack, confetti, grain stamp.' },
-    { title: 'Cuts on your beat', body: 'Punch-ins on every beat, harder on every cut.' },
+    { title: 'Cuts on the hardest hits', body: 'With favourite moments and a shuffle for a different edit.' },
+    { title: 'Your colours', body: 'Palettes for every style, and big words where you want them.' },
+    { title: 'Tall, square and wide', body: '9:16, 1:1 and 16:9, plus a cover image.' },
     { title: 'Split-word pops', body: '“mother” then “fuckers”, landing like you rap it.' },
-    { title: '1,900 fonts + one-click Windows install', body: 'No account, no watermark.' },
+    { title: '1,900 fonts, one Onbeat.exe', body: 'No account, no watermark.' },
   ],
 }
 
@@ -32,7 +34,7 @@ const NEXT: Stage = {
   tone: 'next',
   items: [
     { title: 'A bigger style library', body: 'New lyric styles every release, including ones made by the community.' },
-    { title: 'Deeper customization', body: 'Colours, placement, outline, timing and per-word tweaks for every style.' },
+    { title: 'Deeper customization', body: 'Placement and timing you can drag around, for every style.' },
     { title: 'Save your look', body: 'Keep your own style presets and reuse them on every song.' },
   ],
 }
@@ -68,7 +70,7 @@ const DREAMING: Stage = {
   items: [
     { title: 'Hook finder', body: 'Onbeat picks the strongest 15 seconds of your song.' },
     { title: 'Stem-reactive effects', body: 'Drums flash, 808s shake, vocals glow.' },
-    { title: 'Every format', body: '16:9, 1:1 and caption files (.srt) for YouTube.' },
+    { title: 'Caption files', body: '.srt for YouTube.' },
     { title: 'Mac app', body: 'Same one-click setup on macOS.' },
     { title: 'Translated lyric captions', body: 'Reach fans who don’t speak your language.' },
     { title: 'Community style gallery', body: 'Browse and install styles other artists made.' },

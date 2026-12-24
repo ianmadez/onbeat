@@ -20,6 +20,8 @@ for the CPU or the graphics card) and dev tools.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 import shutil
 import subprocess
@@ -124,6 +126,9 @@ def main() -> None:
         n_front = add_tree(zf, dist, "Onbeat/app/frontend/dist")
 
     shutil.copy2(exe, OUT.with_name("Onbeat.exe"))
+    # what the landing page shows; redeploy it, with a new virus scan, after publishing
+    digest = hashlib.sha256(exe.read_bytes()).hexdigest()
+    (ROOT / "site" / "src" / "release.json").write_text(json.dumps({"version": version, "sha256": digest}, indent=2) + "\n", encoding="utf-8")
     size = OUT.stat().st_size / 1024
     print(f"{OUT} ({size:.0f} KB): v{version}, {n_backend} backend files, {n_front} UI files")
 
