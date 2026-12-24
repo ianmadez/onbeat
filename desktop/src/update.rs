@@ -123,6 +123,17 @@ pub fn settle(p: &Paths) {
     }
 }
 
+/// Opened as `app\Onbeat.exe`: carry on as the exe in the main folder, because
+/// updates can't replace `app\` while something in it is running.
+pub fn hand_over(root: &Path) -> bool {
+    let me = std::env::current_exe().unwrap_or_default();
+    if me.parent() != Some(root.join("app").as_path()) {
+        return false;
+    }
+    settle(&Paths { root: root.to_path_buf() });
+    std::process::Command::new(root.join("Onbeat.exe")).args(std::env::args_os().skip(1)).spawn().is_ok()
+}
+
 fn old_exe(me: &Path) -> PathBuf {
     me.with_extension("old")
 }

@@ -66,6 +66,9 @@ type Shared = Arc<Mutex<Engine>>;
 
 fn main() {
     let root = setup::find_root();
+    if update::hand_over(&root) {
+        return;
+    }
     let updated = std::env::args().any(|a| a == "--updated");
     let until = Instant::now() + Duration::from_secs(if updated { 15 } else { 0 });
     while !win::only_one(&root) {

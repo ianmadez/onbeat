@@ -2,7 +2,7 @@
 
 Status board. Every item links to the doc that holds its details. Newest decisions are in [docs/decisions.md](docs/decisions.md).
 
-**Now:** Ian's visual walk of 1.6.1; install the Vercel GitHub App for auto-deploys.
+**Now:** Ian's visual walk of 1.6.2; install the Vercel GitHub App for auto-deploys.
 
 ## Phase 0: Foundations (done)
 - [x] README, CLAUDE.md, roadmap and docs (2026-11-30)

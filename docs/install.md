@@ -39,8 +39,8 @@ Logs: `runtime/setup.log`, `runtime/server.log`.
 ## Releasing
 Set the version in `desktop/Cargo.toml` (then `cargo check` in `desktop/`), and:
 ```
-backend/venv/Scripts/python scripts/package_release.py 1.6.1
-gh release create v1.6.1 dist/Onbeat.zip dist/Onbeat.exe --title "Onbeat 1.6.1" --notes "..."
+backend/venv/Scripts/python scripts/package_release.py 1.6.2
+gh release create v1.6.2 dist/Onbeat.zip dist/Onbeat.exe --title "Onbeat 1.6.2" --notes "..."
 ```
 The landing page's download button always points at `releases/latest/download/Onbeat.zip`.
 

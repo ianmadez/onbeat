@@ -1,6 +1,6 @@
 [package]
 name = "onbeat"
-version = "1.6.1"
+version = "1.6.2"
 edition = "2024"
 license = "MIT"
 description = "Onbeat's window: sets everything up, runs the app and keeps it up to date."

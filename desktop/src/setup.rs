@@ -49,19 +49,36 @@ impl Paths {
     }
 }
 
-/// Next to the exe when it came in the zip, else in the user's app folder.
+/// Which folder Onbeat lives in.
 pub fn find_root() -> PathBuf {
-    let beside = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf)).unwrap_or_default();
     if let Some(root) = std::env::var_os("ONBEAT_ROOT") {
         return root.into();
     }
-    if beside.join("app").join("VERSION").exists() {
-        return beside;
+    let beside = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf)).unwrap_or_default();
+    let home = std::env::var_os("LOCALAPPDATA").map(|dir| Path::new(&dir).join("Onbeat"));
+    let user = std::env::var_os("USERPROFILE").map(PathBuf::from);
+    let places: Vec<PathBuf> = user.iter().flat_map(|u| ["Downloads", "Desktop", "Documents"].map(|d| u.join(d))).collect();
+    root_for(&beside, home.as_deref(), &places)
+}
+
+/// The install around the exe; else the one in the user's app folder; else an
+/// Onbeat folder with its packages near the exe or in one of `places`, so a
+/// newly downloaded exe doesn't download them all again.
+fn root_for(beside: &Path, home: Option<&Path>, places: &[PathBuf]) -> PathBuf {
+    let here = |root: &Path| root.join("app").join("VERSION").is_file();
+    if here(beside) {
+        return beside.to_path_buf();
     }
-    match std::env::var_os("LOCALAPPDATA") {
-        Some(dir) => Path::new(&dir).join("Onbeat"),
-        None => beside,
+    // `app\Onbeat.exe` is the copy that updates bring; people open that one too
+    if let Some(root) = beside.parent().filter(|r| beside.file_name().is_some_and(|n| n.eq_ignore_ascii_case("app")) && here(r)) {
+        return root.to_path_buf();
     }
+    let Some(home) = home else { return beside.to_path_buf() };
+    if here(home) {
+        return home.to_path_buf();
+    }
+    let set_up = |r: &PathBuf| here(r) && (r.join("python-path.txt").is_file() || r.join("runtime/venv/Scripts/python.exe").is_file());
+    [beside.to_path_buf()].iter().chain(places).map(|d| d.join("Onbeat")).find(set_up).unwrap_or_else(|| home.to_path_buf())
 }
 
 pub struct Tools {
@@ -235,6 +252,11 @@ pub fn ai_ready(p: &Paths, r: &Ready) -> bool {
     r.complete || read(&p.stamp("ai")) == ai_wanted(p, &flavour())
 }
 
+/// Already in Onbeat's own Python? (`RECORD` is there once it's fully installed.)
+fn has_package(p: &Paths, name: &str, version: &str) -> bool {
+    p.runtime().join(format!("venv/Lib/site-packages/{name}-{version}.dist-info/RECORD")).is_file()
+}
+
 /// The audio AI, while Onbeat is already open.
 pub fn audio_ai(p: &Paths, r: &Ready, tell: Tell) -> Result<()> {
     if ai_ready(p, r) {
@@ -244,6 +266,9 @@ pub fn audio_ai(p: &Paths, r: &Ready, tell: Tell) -> Result<()> {
     let wheels = p.runtime().join("wheels");
     let mut files = Vec::new();
     for (name, version) in TORCH {
+        if has_package(p, name, &format!("{version}+{flavour}")) {
+            continue;
+        }
         let file = format!("{name}-{version}+{flavour}-cp313-cp313-win_amd64.whl");
         let url = format!("https://download.pytorch.org/whl/{flavour}/{}", file.replace('+', "%2B"));
         let to = wheels.join(&file);
@@ -254,11 +279,13 @@ pub fn audio_ai(p: &Paths, r: &Ready, tell: Tell) -> Result<()> {
     }
     tell("Installing the audio AI", Some(0.82));
     let py = r.python.to_string_lossy().into_owned();
-    let mut args = vec!["pip", "install", "--python", &py, "--no-deps"];
-    args.extend(files.iter().map(String::as_str));
-    if let Err(e) = uv(p, &r.tools, &args, "Installing the audio AI") {
-        let _ = fs::remove_dir_all(&wheels); // maybe damaged: get it again
-        return Err(e);
+    if !files.is_empty() {
+        let mut args = vec!["pip", "install", "--python", &py, "--no-deps"];
+        args.extend(files.iter().map(String::as_str));
+        if let Err(e) = uv(p, &r.tools, &args, "Installing the audio AI") {
+            let _ = fs::remove_dir_all(&wheels); // maybe damaged: get it again
+            return Err(e);
+        }
     }
     for (list, at) in [("requirements.ai.txt", 0.88), ("requirements.nodeps.txt", 0.97)] {
         tell("Installing the audio AI", Some(at));
@@ -312,4 +339,50 @@ pub fn start_server(p: &Paths, r: &Ready, port: u16) -> Result<Child> {
     }
     let _ = child.kill();
     Err("Onbeat's engine didn't answer after 90 seconds".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn folder(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("onbeat-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn install(root: &Path) {
+        fs::create_dir_all(root.join("app")).unwrap();
+        fs::write(root.join("app/VERSION"), "1").unwrap();
+    }
+
+    #[test]
+    fn finds_the_onbeat_that_is_already_there() {
+        let dir = folder("root");
+        let (downloads, home, desk) = (dir.join("Downloads"), dir.join("Local/Onbeat"), dir.join("Desktop"));
+        let zip = downloads.join("Onbeat");
+        let places = [downloads.clone(), desk.clone()];
+        assert_eq!(root_for(&downloads, Some(&home), &places), home); // nothing yet
+        install(&zip);
+        assert_eq!(root_for(&zip, Some(&home), &places), zip); // next to the exe
+        assert_eq!(root_for(&zip.join("app"), Some(&home), &places), zip); // the exe inside app\
+        assert_eq!(root_for(&desk, Some(&home), &places), home); // unzipped, never set up
+        fs::write(zip.join("python-path.txt"), "x").unwrap();
+        assert_eq!(root_for(&desk, Some(&home), &places), zip); // set up: use its packages
+        install(&home);
+        assert_eq!(root_for(&desk, Some(&home), &places), home);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_package_counts_once_fully_installed() {
+        let p = Paths { root: folder("pkg") };
+        let info = p.runtime().join("venv/Lib/site-packages/torch-2.6.0+cpu.dist-info");
+        fs::create_dir_all(&info).unwrap();
+        assert!(!has_package(&p, "torch", "2.6.0+cpu"));
+        fs::write(info.join("RECORD"), "").unwrap();
+        assert!(has_package(&p, "torch", "2.6.0+cpu") && !has_package(&p, "torch", "2.6.0+cu124"));
+        fs::remove_dir_all(p.root).unwrap();
+    }
 }
