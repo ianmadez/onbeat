@@ -1,0 +1,40 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Onbeat</title>
+<style>
+  html, body { height: 100%; margin: 0 }
+  body { background: #0a0a0c; color: #edeae2; font: 16px/1.5 "Segoe UI", sans-serif; display: grid; place-items: center }
+  main { width: min(26rem, 82vw) }
+  h1 { font-size: 2rem; font-weight: 600; letter-spacing: -.03em; margin: 0 0 1.5rem }
+  #bar { height: 4px; border-radius: 4px; background: #1b1b21; overflow: hidden }
+  #fill { height: 100%; width: 30%; border-radius: 4px; background: linear-gradient(90deg, #3d7bff, #19c3ff); transition: width .2s }
+  .wait #fill { animation: slide 1.4s ease-in-out infinite alternate }
+  @keyframes slide { to { transform: translateX(233%) } }
+  @media (prefers-reduced-motion: reduce) { .wait #fill { animation: none } }
+  p { margin: .9rem 0 0; min-height: 1.5em }
+  small { display: block; margin-top: .4rem; color: #8b8b95 }
+  .failed #bar, #again { display: none }
+  .failed #again { display: flex; gap: .6rem; margin-top: 1.2rem }
+  button { font: inherit; font-size: .9rem; border: 0; border-radius: .7rem; padding: .6rem 1.1rem; cursor: pointer; background: #edeae2; color: #0a0a0c }
+  button + button { background: #1b1b21; color: #edeae2 }
+</style>
+<main id="m" class="wait">
+  <h1>onbeat</h1>
+  <div id="bar"><div id="fill"></div></div>
+  <p id="t" role="status">Starting</p>
+  <small id="n">The first time takes a few minutes. After that it opens in seconds.</small>
+  <div id="again">
+    <button onclick="tell({text:'Starting'});ipc.postMessage('retry')">Try again</button>
+    <button onclick="ipc.postMessage('report')">Report it</button>
+  </div>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id)
+  window.tell = ({ text, progress, failed }) => {
+    const known = typeof progress === 'number'
+    $('m').className = failed ? 'failed' : known ? '' : 'wait'
+    $('fill').style.width = known ? Math.round(progress * 100) + '%' : ''
+    $('t').textContent = text + (known ? ' ' + Math.round(progress * 100) + '%' : '')
+    $('n').textContent = failed ? 'Check your internet connection, then try again. Your songs and videos are safe.' : 'The first time takes a few minutes. After that it opens in seconds.'
+  }
+</script>
