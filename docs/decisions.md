@@ -2,6 +2,19 @@
 
 Newest first. One entry per choice: what, why, what we gave up.
 
+## 2026-12-24: Only the picked part of the song is listened to
+**What:** Upload finds the beat only. Pressing Next on the Song step writes out the lyrics of the chosen part, in the background, while the artist picks footage and style. Heard stretches are cached and joined when the part moves; "Whole song" still works.
+**Why:** Ian: listening to a whole song for a 15 s video wasted minutes (about 5 on a GTX 1650, now about 1).
+**Gave up:** lyrics for the whole song up front, and starting the part where the singing starts. It now starts at the loudest stretch.
+
+## 2026-12-24: Finished videos come from the render table
+**What:** The Finished videos tab lists `done` renders whose file is still in `storage/outputs`. Previews are left out.
+**Why:** Everything needed was already stored, so older exports show up too.
+
+## 2026-12-24: The audio AI stays in Python; Rust is for the app around it
+**What:** A future Rust `Onbeat.exe` handles the window, packages, updates and server. Separation, transcription, alignment and beats stay in Python.
+**Why:** Ian: accuracy first. In Mark-X the Rust whisper port had more word errors (13.7% against 12.1%).
+
 ## 2026-12-24: Footage renders as short pieces, then joins
 **What:** Each shot and each transition is its own small ffmpeg job (`compiler/pieces.py`), checked for its exact frame count, then joined with the lyrics and song. Clips that run out loop. Replaces the single giant `filter_complex`.
 **Why:** One process with hundreds of inputs crashed, drifted off the beat and froze during crossfades. Pieces run in parallel, a bad clip can be named, and transitions use moving footage on both sides.
