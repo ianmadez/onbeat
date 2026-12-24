@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import aiosqlite
 
 from ..core.config import get_settings
@@ -82,3 +84,29 @@ async def get_render_standalone(job_id: str) -> RenderRecord | None:
     async with aiosqlite.connect(settings.db_path) as db:
         db.row_factory = aiosqlite.Row
         return await get_render(db, job_id)
+
+
+async def finished_renders(db: aiosqlite.Connection) -> list[RenderRecord]:
+    """Finished exports whose file is still there, newest first. Previews don't count."""
+    cursor = await db.execute("SELECT * FROM renders WHERE status = 'done' ORDER BY created_at DESC")
+    records = [_row_to_record(row) for row in await cursor.fetchall()]
+    return [r for r in records if is_export(r) and output_file(r) is not None]
+
+
+def is_export(record: RenderRecord) -> bool:
+    return bool(record.output_path) and Path(record.output_path).parent.name != "previews"
+
+
+def output_file(record: RenderRecord) -> Path | None:
+    """The video on disk, also after the Onbeat folder was moved."""
+    if not record.output_path:
+        return None
+    path = Path(record.output_path)
+    if not path.is_file() and is_export(record):
+        path = get_settings().output_dir / path.name
+    return path if path.is_file() else None
+
+
+async def delete_render(db: aiosqlite.Connection, job_id: str) -> None:
+    await db.execute("DELETE FROM renders WHERE id = ?", (job_id,))
+    await db.commit()

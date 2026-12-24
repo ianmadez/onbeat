@@ -270,6 +270,10 @@ export interface AnalysisResult {
   progress: number
   /** The song is usable, but something (usually lyrics) didn't work. */
   warning: string | null
+  /** Where the loudest part starts, seconds. */
+  highlight: number | null
+  /** Stretches whose lyrics are written out; `words` and `voiced` cover these. */
+  heard: [number, number][]
   /** Stretches of the song with singing in them, seconds. */
   voiced: [number, number][]
   beats: BeatOut[]
@@ -303,6 +307,16 @@ export interface RenderJob {
   outputPath: string | null
   createdAt: string
   updatedAt: string
+}
+
+/** An exported video, for the Finished videos tab. */
+export interface FinishedVideo {
+  id: string
+  title: string
+  createdAt: string
+  duration: number
+  size: number
+  lyrics: string
 }
 
 // ── Type guards (runtime round-trip against the schema fixture) ───────────

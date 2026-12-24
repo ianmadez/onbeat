@@ -10,6 +10,7 @@ import axios from 'axios'
 import type {
   AnalysisResult,
   AssetRef,
+  FinishedVideo,
   RenderJob,
   TemplateInfo,
   Timeline,
@@ -35,14 +36,20 @@ export async function uploadAudio(file: File): Promise<AssetRef> {
   return data as AssetRef
 }
 
-export async function analyzeAudio(
-  assetId: string,
-  separateVocals = true,
-): Promise<AnalysisResult> {
-  const { data } = await http.post(`/api/audio/${assetId}/analyze`, {
-    separateVocals,
-  })
+/** Find the beat. Quick; the lyrics come from `listenToPart`. */
+export async function analyzeAudio(assetId: string): Promise<AnalysisResult> {
+  const { data } = await http.post(`/api/audio/${assetId}/analyze`)
   return data as AnalysisResult
+}
+
+/** Write out the lyrics between `start` and `end` (poll with `getAnalysis`). */
+export async function listenToPart(assetId: string, start: number, end: number): Promise<AnalysisResult> {
+  const { data } = await http.post(`/api/audio/${assetId}/listen`, { start, end })
+  return data as AnalysisResult
+}
+
+export async function cancelAnalysis(jobId: string): Promise<void> {
+  await http.post(`/api/audio/analyze/${jobId}/cancel`)
 }
 
 export async function getAnalysis(jobId: string): Promise<AnalysisResult> {
@@ -55,7 +62,7 @@ export async function alignLyrics(
   assetId: string,
   req: { text: string; start: number; end: number; heard: WordOut[] },
 ): Promise<WordOut[]> {
-  const { data } = await http.post(`/api/audio/${encodeURIComponent(assetId)}/align`, req, { timeout: 10 * 60_000 })
+  const { data } = await http.post(`/api/audio/${encodeURIComponent(assetId)}/align`, req, { timeout: 60 * 60_000 })
   return data as WordOut[]
 }
 
@@ -115,6 +122,20 @@ export async function renderTimeline(
 export async function getRenderJob(jobId: string): Promise<RenderJob> {
   const { data } = await http.get(`/api/render/${jobId}`)
   return data as RenderJob
+}
+
+/** Every exported video that's still on disk, newest first. */
+export async function listFinishedVideos(): Promise<FinishedVideo[]> {
+  const { data } = await http.get('/api/render')
+  return data as FinishedVideo[]
+}
+
+export async function deleteFinishedVideo(id: string): Promise<void> {
+  await http.delete(`/api/render/${encodeURIComponent(id)}`)
+}
+
+export function finishedThumbUrl(id: string): string {
+  return `${API_BASE}/api/render/${encodeURIComponent(id)}/thumb`
 }
 
 /** The finished video, for playing in the app. */

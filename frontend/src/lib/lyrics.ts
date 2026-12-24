@@ -69,6 +69,34 @@ export function mergePart(all: TimedWord[], part: TimedWord[], start: number, en
   return [...before, ...part, ...after]
 }
 
+/** Join overlapping or touching stretches. */
+export function joinSpans(spans: Span[]): Span[] {
+  const out: Span[] = []
+  for (const [a, b] of [...spans].sort((x, y) => x[0] - y[0])) {
+    const last = out[out.length - 1]
+    if (last && a <= last[1] + 0.1) last[1] = Math.max(last[1], b)
+    else out.push([a, b])
+  }
+  return out
+}
+
+/** Is all of `[start, end]` inside one of the stretches? */
+export function covers(spans: Span[], start: number, end: number): boolean {
+  return joinSpans(spans).some(([a, b]) => a <= start + 0.1 && b >= end - 0.1)
+}
+
+/**
+ * Add newly written out words. Where the artist already has lyrics (`done`),
+ * theirs win: a fixed word never goes back to the misheard one.
+ */
+export function addHeard<W extends TimedWord>(mine: W[], done: Span[], heard: W[]): W[] {
+  const isNew = (w: W) => {
+    const middle = (w.start + w.end) / 2
+    return !done.some(([a, b]) => middle >= a && middle < b)
+  }
+  return [...mine, ...heard.filter(isNew)].sort((a, b) => a.start - b.start)
+}
+
 /** Spread a line's words over a time span, longer words getting more of it. */
 export function spread(words: string[], start: number, end: number): TimedWord[] {
   const weight = (w: string) => Math.max(1, w.replace(/[^\p{L}\p{N}]/gu, '').length) + 1.5
@@ -108,10 +136,10 @@ export function insertAfter(words: TimedWord[], i: number): TimedWord[] {
   return [...words.slice(0, i), { ...word, end: middle }, { text: '', start: middle, end: word.end }, ...words.slice(i + 1)]
 }
 
-/** Where a new song's part should begin: just before the singing starts. */
-export function firstPart(voiced: Span[], words: TimedWord[], duration: number, length = 15): { start: number; duration: number } {
+/** Where a new song's part should begin: just before the singing, or at `loudest` when that isn't known yet. */
+export function firstPart(voiced: Span[], words: TimedWord[], duration: number, loudest = 0, length = 15): { start: number; duration: number } {
   const size = Math.min(length, Math.max(1, duration))
   const sung = Math.min(voiced[0]?.[0] ?? Infinity, words[0]?.start ?? Infinity)
-  const start = Number.isFinite(sung) ? Math.max(0, Math.min(sung - 0.5, duration - size)) : 0
+  const start = Number.isFinite(sung) ? Math.max(0, Math.min(sung - 0.5, duration - size)) : Math.max(0, Math.min(loudest, duration - size))
   return { start: round2(start), duration: round2(size) }
 }

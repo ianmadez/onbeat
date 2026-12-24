@@ -108,11 +108,15 @@ def transcribe_words(
     language: str | None = None,
     whisper_model: str | None = None,
     on_progress: Progress | None = None,
+    *,
+    start: float = 0.0,
+    end: float = float("inf"),
 ) -> list[Word]:
-    """Transcribe the vocal stem ``audio_path`` into timed words."""
+    """Write out what's sung in ``[start, end]`` of the vocal stem, in song time."""
     y = voice.load_mono(audio_path)
     level = voice.loudness(y)
-    spans = voice.windows(level, voice.voiced_regions(level))
+    regions = [(max(a, start), min(b, end)) for a, b in voice.voiced_regions(level)]
+    spans = voice.windows(level, [(a, b) for a, b in regions if b - a > 0.3])
     if not spans:
         return []
     model = _load_whisper(whisper_model, language)

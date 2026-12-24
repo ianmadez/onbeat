@@ -1,16 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
+import { PageActive } from '../../hooks/pageActive'
 import { useFonts } from '../../hooks/useFonts'
 import { useAudioAnalysis } from '../../hooks/useAudioAnalysis'
+import { useListening } from '../../hooks/useListening'
 import { useRenderJob } from '../../hooks/useRenderJob'
 import { useTimeline } from '../../hooks/useTimeline'
 import { ArrowRight, Check } from 'lucide-react'
 
-import { firstPart, mergePart } from '../../lib/lyrics'
+import { addHeard, covers, firstPart, joinSpans, mergePart, type Span } from '../../lib/lyrics'
 import { audioFileUrl, deleteFootage, errorText, fetchYouTube, footageFileUrl, footageThumbUrl, listFootage, listTemplates, uploadFootage } from '../../services/api'
 import type { AssetRef, LyricPreset, TemplateInfo, WordOut } from '../../types/timeline'
 import { AudioTrimmer, type Snippet } from '../AudioTrimmer/AudioTrimmer'
 import { FootageInput } from '../FootageInput/FootageInput'
+import { FinishedVideos } from '../FinishedVideos/FinishedVideos'
+import { ListeningCard } from '../LyricEditor/ListeningCard'
 import { LyricEditor } from '../LyricEditor/LyricEditor'
 import { PresetPicker } from '../PresetPicker/PresetPicker'
 import { RenderExport } from '../RenderExport/RenderExport'
@@ -40,6 +44,7 @@ function defaultsFor(template: TemplateInfo): Record<string, unknown> {
 
 export function OnbeatWizard() {
     const audio = useAudioAnalysis()
+    const listening = useListening()
     const timeline = useTimeline()
     const renderJob = useRenderJob()
     const previewJob = useRenderJob()
@@ -47,6 +52,7 @@ export function OnbeatWizard() {
 
     // ?step=N opens a later step directly (screenshots, docs); steps still need their data
     const [step, setStep] = useState(() => Math.min(5, Math.max(1, Number(new URLSearchParams(window.location.search).get("step")) || 1)))
+    const [view, setView] = useState<'make' | 'videos'>('make')
     const [templates, setTemplates] = useState<TemplateInfo[]>([])
     const [footage, setFootage] = useState<AssetRef[]>([])
     const [footageLoading, setFootageLoading] = useState(true)
@@ -57,6 +63,9 @@ export function OnbeatWizard() {
     const [templateParams, setTemplateParams] = useState<Record<string, unknown>>({})
     const [wordsAbs, setWordsAbs] = useState<WordOut[]>([])
     const [beatsAbs, setBeatsAbs] = useState<number[]>([])
+    // Stretches of the song whose lyrics are settled: listened to, or typed by the artist.
+    const [settled, setSettled] = useState<Span[]>([])
+    const [voiced, setVoiced] = useState<Span[]>([])
     const initializedFor = useRef<string | null>(null)
 
     const refreshFootage = useCallback(async () => {
@@ -89,7 +98,10 @@ export function OnbeatWizard() {
             initializedFor.current = audio.state.asset.id
             setWordsAbs(audio.state.result.words)
             setBeatsAbs(audio.state.result.beats.map((b) => b.time))
-            setSnippet(firstPart(audio.state.result.voiced, audio.state.result.words, audio.state.result.duration ?? 15))
+            // a song Onbeat has heard before comes with its lyrics
+            setSettled(audio.state.result.heard)
+            setVoiced(audio.state.result.voiced)
+            setSnippet(firstPart(audio.state.result.voiced, audio.state.result.words, audio.state.result.duration ?? 15, audio.state.result.highlight ?? 0))
         }
     }, [audio.state])
 
@@ -109,6 +121,30 @@ export function OnbeatWizard() {
 
     // Edits only touch the chosen part; the rest of the song stays as it was.
     const partEnd = snippet.start + snippet.duration
+
+    /** Write out the chosen part, unless its lyrics are already there. */
+    const listenToPart = () => {
+        if (audio.state.stage !== 'done') return
+        if (covers(settled, snippet.start, partEnd)) {
+            listening.stop()
+            return
+        }
+        const done = settled
+        void listening.listen(audio.state.asset.id, snippet.start, partEnd, (result) => {
+            setWordsAbs((mine) => addHeard(mine, done, result.words))
+            setVoiced(result.voiced)
+            setSettled(joinSpans([...done, ...result.heard]))
+        })
+    }
+    const typeInstead = () => {
+        listening.stop()
+        setSettled((spans) => joinSpans([...spans, [snippet.start, partEnd]]))
+    }
+    const goNext = () => {
+        if (step === 1) listenToPart()
+        setStep((s) => Math.min(5, s + 1))
+    }
+
     const onWordsEdited = (disp: WordOut[]) =>
         setWordsAbs((all) =>
             mergePart(
@@ -158,7 +194,10 @@ export function OnbeatWizard() {
 
     const handleClearAudio = () => {
         audio.reset()
+        listening.stop()
         setWordsAbs([])
+        setSettled([])
+        setVoiced([])
         setBeatsAbs([])
         initializedFor.current = null
         renderJob.reset()
@@ -169,19 +208,19 @@ export function OnbeatWizard() {
         (step === 1 && audio.state.stage === 'done') ||
         (step === 2 && selected.length > 0) ||
         (step === 3 && templateName !== '') ||
-        step === 4
+        (step === 4 && !listening.state.busy)
 
     // Why Next is greyed out, in plain words.
     const blockedReason =
         step === 1
             ? audio.state.stage === 'uploading' || audio.state.stage === 'analyzing'
-                ? 'Hang on, still listening to your song…'
+                ? 'Hang on, finding the beat…'
                 : 'Choose a song first'
             : step === 2
               ? 'Pick at least one clip'
               : step === 3
                 ? 'Pick a cut style'
-                : ''
+                : 'Still writing out your lyrics…'
 
     // Export: build the edit and a quick preview on arrival, and again whenever
     // the inputs changed since, so the only button is "Make the MP4".
@@ -212,6 +251,7 @@ export function OnbeatWizard() {
     const isBusy =
         audio.state.stage === 'uploading' ||
         audio.state.stage === 'analyzing' ||
+        listening.state.busy ||
         timeline.busy ||
         renderJob.job?.status === 'running'
 
@@ -223,7 +263,7 @@ export function OnbeatWizard() {
             {step < 5 ? (
                 <span className="flex items-center gap-3">
                     {!canNext && blockedReason && <span className="hidden text-sm text-zinc-500 sm:inline">{blockedReason}</span>}
-                    <NavButton onClick={() => setStep((s) => Math.min(5, s + 1))} disabled={!canNext}>
+                    <NavButton onClick={goNext} disabled={!canNext}>
                         Next <ArrowRight size={16} aria-hidden />
                     </NavButton>
                 </span>
@@ -247,8 +287,21 @@ export function OnbeatWizard() {
                     <span className="font-display text-2xl font-semibold tracking-tight text-white">onbeat</span>
                 </a>
 
-                <div className="flex items-center gap-3">
-                    {analysis && (
+                <div className="flex flex-wrap items-center gap-3">
+                    <nav aria-label="Pages" className="flex rounded-xl bg-white/[0.04] p-1 text-sm ring-1 ring-white/10">
+                        {([['make', 'Make a video'], ['videos', 'Finished videos']] as const).map(([id, label]) => (
+                            <button
+                                key={id}
+                                type="button"
+                                aria-current={view === id ? 'page' : undefined}
+                                onClick={() => setView(id)}
+                                className={`rounded-lg px-3 py-1.5 transition ${view === id ? 'bg-white text-ink' : 'text-zinc-300 hover:text-white'}`}
+                            >
+                                {label}
+                            </button>
+                        ))}
+                    </nav>
+                    {analysis && view === 'make' && (
                         <dl className="hidden items-center gap-5 rounded-xl bg-white/[0.04] px-4 py-2 text-sm ring-1 ring-white/10 sm:flex">
                             <div className="flex items-baseline gap-1.5">
                                 <dt className="text-zinc-500">Tempo</dt>
@@ -278,7 +331,11 @@ export function OnbeatWizard() {
                 </div>
             </header>
 
-            <div className="grid flex-1 gap-6 lg:grid-cols-[200px_minmax(0,1fr)] xl:grid-cols-[200px_minmax(0,1fr)_300px]">
+            {view === 'videos' && <FinishedVideos onMake={() => setView('make')} />}
+
+            {/* Hidden, not removed: half-typed lyrics and a running export stay as they are. */}
+            <PageActive.Provider value={view === 'make'}>
+            <div className={view === 'make' ? 'grid flex-1 gap-6 lg:grid-cols-[200px_minmax(0,1fr)] xl:grid-cols-[200px_minmax(0,1fr)_300px]' : 'hidden'}>
                 {/* Tracklist */}
                 <nav aria-label="Steps" className="lg:sticky lg:top-8 lg:self-start">
                     <ol className="flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:gap-0 lg:overflow-visible">
@@ -308,7 +365,7 @@ export function OnbeatWizard() {
                                             <span className={`block font-display text-lg leading-tight ${active ? 'text-white' : 'text-zinc-300'}`}>
                                                 {s.label}
                                             </span>
-                                            <span className="hidden text-xs text-zinc-500 lg:block">{s.desc}</span>
+                                            <span className="hidden text-xs text-zinc-500 lg:block">{s.id === 4 && listening.state.busy ? 'Writing them out…' : s.desc}</span>
                                         </span>
                                     </button>
                                 </li>
@@ -323,7 +380,7 @@ export function OnbeatWizard() {
                 <StepShell
                     step={1}
                     title="Your song"
-                    subtitle="Drop in your track and pick the part you want. Onbeat finds the beat and writes out your lyrics."
+                    subtitle="Drop in your track and pick the part you want. Onbeat finds the beat, then writes out the lyrics of that part."
                     badge={audio.state.stage !== 'idle' && audio.state.stage !== 'done' ? 'Processing' : undefined}
                     footer={footer}
                 >
@@ -334,10 +391,10 @@ export function OnbeatWizard() {
                             void audio.start(file)
                         }}
                         onClear={handleClearAudio}
-                        onSkip={audio.skipLyrics}
                         snippet={snippet}
                         onSnippet={setSnippet}
                         songDuration={songDuration}
+                        voiced={voiced}
                     />
                 </StepShell>
             )}
@@ -401,6 +458,9 @@ export function OnbeatWizard() {
                     badge={wordsDisp.length > 0 ? `${wordsDisp.length} words` : undefined}
                     footer={footer}
                 >
+                    {listening.state.busy ? (
+                    <ListeningCard listening={listening.state} onSkip={typeInstead} />
+                    ) : (
                     <LyricEditor
                         words={wordsDisp}
                         onWords={onWordsEdited}
@@ -410,11 +470,17 @@ export function OnbeatWizard() {
                         audioSrc={audio.state.stage === 'done' ? audioFileUrl(audio.state.asset.id) : null}
                         assetId={audio.state.stage === 'done' ? audio.state.asset.id : null}
                         allWords={wordsAbs}
-                        onAllWords={setWordsAbs}
-                        voiced={analysis?.voiced ?? []}
+                        onAllWords={(words, span) => {
+                            listening.stop() // clears an old warning
+                            setWordsAbs(words)
+                            setSettled((spans) => joinSpans([...spans, span]))
+                        }}
+                        voiced={voiced}
                         songDuration={songDuration ?? partEnd}
-                        warning={analysis?.warning}
+                        warning={listening.state.warning}
+                        onRetry={listenToPart}
                     />
+                    )}
                 </StepShell>
             )}
 
@@ -465,11 +531,14 @@ export function OnbeatWizard() {
                         <p className="px-1 text-xs leading-relaxed text-zinc-500">
                             {previewWords.length
                                 ? 'A sketch of your look. The real cuts and transitions show in the Export preview. The Reels overlay only marks the safe areas.'
-                                : 'Sample lyrics until your song is analysed.'}
+                                : listening.state.busy
+                                  ? 'Sample lyrics while Onbeat writes out yours.'
+                                  : 'Sample lyrics until yours are written out.'}
                         </p>
                     </div>
                 </aside>
             </div>
+            </PageActive.Provider>
         </ShaderBackdrop>
     )
 }

@@ -1,8 +1,6 @@
 /**
- * Audio upload + analysis orchestration hook.
- *
- * Handles the Step 1 flow: upload a song, start the local analysis job
- * (vocal separation + transcription + beat tracking), and poll until done.
+ * Step 1: upload a song and find its beat. The lyrics are written out later,
+ * for the chosen part only (`useListening`).
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -13,74 +11,48 @@ import type { AnalysisResult, AssetRef } from '../types/timeline'
 export type AudioStage =
   | { stage: 'idle' }
   | { stage: 'uploading' }
-  | { stage: 'analyzing'; asset: AssetRef; result: AnalysisResult | null }
+  | { stage: 'analyzing'; asset: AssetRef }
   | { stage: 'done'; asset: AssetRef; result: AnalysisResult }
   | { stage: 'error'; message: string }
 
-const POLL_MS = 1500
+const POLL_MS = 700
 
 export function useAudioAnalysis() {
   const [state, setState] = useState<AudioStage>({ stage: 'idle' })
-  const timer = useRef<number | null>(null)
+  // Goes up with every new song or reset, so a slow answer about the last one is ignored.
+  const run = useRef(0)
+  useEffect(
+    () => () => {
+      run.current += 1
+    },
+    [],
+  )
 
-  const stopPolling = useCallback(() => {
-    if (timer.current !== null) {
-      window.clearInterval(timer.current)
-      timer.current = null
+  const start = useCallback(async (file: File) => {
+    const mine = ++run.current
+    const set = (next: AudioStage) => {
+      if (run.current === mine) setState(next)
+    }
+    set({ stage: 'uploading' })
+    try {
+      const asset = await uploadAudio(file)
+      set({ stage: 'analyzing', asset })
+      let result = await analyzeAudio(asset.id)
+      while (run.current === mine && result.status !== 'done') {
+        if (result.status === 'error') throw new Error(`Couldn’t read that song (${result.error ?? 'unknown problem'}).`)
+        await new Promise((resolve) => window.setTimeout(resolve, POLL_MS))
+        result = await getAnalysis(result.id)
+      }
+      set({ stage: 'done', asset, result })
+    } catch (error) {
+      set({ stage: 'error', message: errorText(error) })
     }
   }, [])
 
-  useEffect(() => stopPolling, [stopPolling])
-
-  const start = useCallback(
-    async (file: File, separateVocals = true) => {
-      stopPolling()
-      setState({ stage: 'uploading' })
-      try {
-        const asset = await uploadAudio(file)
-        setState({ stage: 'analyzing', asset, result: null })
-        const job = await analyzeAudio(asset.id, separateVocals)
-
-        const id = window.setInterval(async () => {
-          try {
-            const result = await getAnalysis(job.id)
-            if (timer.current !== id) return // cleared or skipped meanwhile
-            if (result.status === 'done' || result.status === 'error') {
-              stopPolling()
-              if (result.status === 'error') {
-                setState({ stage: 'error', message: result.error ?? 'Analysis failed' })
-              } else {
-                setState({ stage: 'done', asset, result })
-              }
-            } else {
-              setState({ stage: 'analyzing', asset, result })
-            }
-          } catch {
-            // transient poll failure — keep trying
-          }
-        }, POLL_MS)
-        timer.current = id
-      } catch (error) {
-        setState({
-          stage: 'error',
-          message: errorText(error),
-        })
-      }
-    },
-    [stopPolling],
-  )
-
   const reset = useCallback(() => {
-    stopPolling()
+    run.current += 1
     setState({ stage: 'idle' })
-  }, [stopPolling])
+  }, [])
 
-  /** Go on with the beats and type the lyrics by hand. */
-  const skipLyrics = useCallback(() => {
-    if (state.stage !== 'analyzing' || !state.result?.duration) return
-    stopPolling()
-    setState({ stage: 'done', asset: state.asset, result: { ...state.result, words: [], warning: null } })
-  }, [state, stopPolling])
-
-  return { state, start, reset, skipLyrics }
+  return { state, start, reset }
 }

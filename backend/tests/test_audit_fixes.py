@@ -49,6 +49,6 @@ def test_analysis_cache_key_tracks_content(tmp_path):
     a, b = tmp_path / "a.wav", tmp_path / "b.wav"
     a.write_bytes(b"one")
     b.write_bytes(b"two")
-    assert analysis._cache_path(str(a), True, None) != analysis._cache_path(str(b), True, None)
-    assert analysis._cache_path(str(a), True, None) == analysis._cache_path(str(a), True, None)
-    assert analysis._cache_path(str(a), True, None).parent == get_settings().cache_dir / "analysis"
+    assert analysis._cache_path(str(a)) != analysis._cache_path(str(b))
+    assert analysis._cache_path(str(a)) == analysis._cache_path(str(a))
+    assert analysis._cache_path(str(a)).parent == get_settings().cache_dir / "analysis"

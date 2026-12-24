@@ -18,9 +18,11 @@ from ..services.audio.transcriber import Word
 router = APIRouter(prefix="/api/audio", tags=["audio"])
 
 
-class AnalyzeRequest(CamelModel):
-    separate_vocals: bool = True
-    language: str | None = None
+class ListenRequest(CamelModel):
+    """The part of the song (seconds) to write the lyrics out for."""
+
+    start: float = Field(ge=0)
+    end: float
 
 
 class BeatOut(CamelModel):
@@ -43,6 +45,10 @@ class AnalysisResult(CamelModel):
     stage: str = "beats"
     progress: float = 0.0
     warning: str | None = None
+    #: Where the loudest part starts.
+    highlight: float | None = None
+    #: Stretches whose lyrics have been written out; ``words`` and ``voiced`` cover these.
+    heard: list[tuple[float, float]] = Field(default_factory=list)
     voiced: list[tuple[float, float]] = Field(default_factory=list)
     beats: list[BeatOut] = Field(default_factory=list)
     words: list[WordOut] = Field(default_factory=list)
@@ -71,20 +77,33 @@ async def upload_audio(file: UploadFile = File(...)) -> library.AssetRef:
     return record
 
 
-@router.post("/{asset_id}/analyze", response_model=AnalysisResult)
-async def analyze_audio(
-    asset_id: str, body: AnalyzeRequest | None = None
-) -> AnalysisResult:
+def _song_path(asset_id: str) -> str:
     asset = library.load_asset(library.AUDIO_KIND, asset_id)
-    if asset is None:
+    if asset is None or not Path(asset.path).is_file():
         raise HTTPException(status_code=404, detail="Audio asset not found")
-    req = body or AnalyzeRequest()
-    job_id = analysis.create_analysis_job(
-        asset.path,
-        separate_vocals=req.separate_vocals,
-        language=req.language,
-    )
-    return _to_result(job_id)
+    return asset.path
+
+
+@router.post("/{asset_id}/analyze", response_model=AnalysisResult)
+async def analyze_audio(asset_id: str) -> AnalysisResult:
+    """Find the beat. The lyrics come from ``/listen`` once a part is picked."""
+    return _to_result(analysis.create_analysis_job(_song_path(asset_id)))
+
+
+@router.post("/{asset_id}/listen", response_model=AnalysisResult)
+async def listen_to_part(asset_id: str, req: ListenRequest) -> AnalysisResult:
+    """Write out the lyrics of one part. Poll it like an analysis."""
+    path = _song_path(asset_id)
+    if req.end - req.start < 0.2:
+        raise HTTPException(status_code=400, detail="That part of the song is too short")
+    return _to_result(analysis.create_listen_job(path, req.start, req.end))
+
+
+@router.post("/analyze/{job_id}/cancel", status_code=204)
+async def cancel_analysis(job_id: str) -> None:
+    job = analysis.get_analysis_job(job_id)
+    if job is not None:
+        job.cancelled = True
 
 
 @router.get("/analyze/{job_id}", response_model=AnalysisResult)
@@ -97,6 +116,7 @@ async def get_analysis(job_id: str) -> AnalysisResult:
 def _to_result(job_id: str) -> AnalysisResult:
     job = analysis.get_analysis_job(job_id)
     assert job is not None
+    song = job.song
     return AnalysisResult(
         id=job.id,
         status=job.status,
@@ -104,11 +124,13 @@ def _to_result(job_id: str) -> AnalysisResult:
         stage=job.stage,
         progress=job.progress,
         warning=job.warning,
-        voiced=[(v[0], v[1]) for v in job.voiced],
-        beats=[BeatOut(**b) for b in job.beats],
-        words=[WordOut(**w) for w in job.words],
-        bpm=job.bpm,
-        duration=job.duration,
+        highlight=song.get("highlight"),
+        heard=song.get("heard", []),
+        voiced=song.get("voiced", []),
+        beats=song.get("beats", []),
+        words=song.get("words", []),
+        bpm=song.get("bpm"),
+        duration=song.get("duration"),
     )
 
 
@@ -125,15 +147,13 @@ class AlignRequest(CamelModel):
 @router.post("/{asset_id}/align", response_model=list[WordOut])
 async def align_typed_lyrics(asset_id: str, req: AlignRequest) -> list[WordOut]:
     """Work out when each typed word is sung."""
-    asset = library.load_asset(library.AUDIO_KIND, asset_id)
-    if asset is None or not Path(asset.path).is_file():
-        raise HTTPException(status_code=404, detail="Audio asset not found")
+    path = _song_path(asset_id)
     if req.end - req.start < 0.2:
         raise HTTPException(status_code=400, detail="That part of the song is too short")
     heard = [Word(w.text, w.start, w.end) for w in req.heard]
     try:
         words = await asyncio.to_thread(
-            analysis.align_typed, asset.path, req.text, req.start, req.end, heard, req.language
+            analysis.align_typed, path, req.text, req.start, req.end, heard, req.language
         )
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(status_code=500, detail=f"Couldn't match those lyrics to the song: {exc}") from exc

@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
+
+import { PageActive } from './pageActive'
 
 /**
  * One <audio> element with the controls the wizard needs: play/pause, seek,
@@ -25,12 +27,14 @@ export function usePlayer(src: string | null, loop?: { start: number; end: numbe
     ref.current = el
     const onReady = () => setReady(true)
     const onEnd = () => setPlaying(false)
+    el.addEventListener('pause', onEnd)
     el.addEventListener('canplay', onReady)
     el.addEventListener('ended', onEnd)
     return () => {
       el.pause()
       el.removeEventListener('canplay', onReady)
       el.removeEventListener('ended', onEnd)
+      el.removeEventListener('pause', onEnd)
       ref.current = null
       setReady(false)
       setPlaying(false)
@@ -82,9 +86,14 @@ export function usePlayer(src: string | null, loop?: { start: number; end: numbe
     setRateState(r)
   }, [])
 
+  const active = useContext(PageActive)
+  useEffect(() => {
+    if (!active) ref.current?.pause()
+  }, [active])
+
   // Space toggles unless the user is typing
   useEffect(() => {
-    if (!src) return
+    if (!src || !active) return
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement
       const typing = !!el.closest('[data-own-space]') || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable
@@ -95,7 +104,7 @@ export function usePlayer(src: string | null, loop?: { start: number; end: numbe
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [src, toggle])
+  }, [src, toggle, active])
 
   /** Exact playhead, for tapping (state lags a frame). */
   const now = useCallback(() => ref.current?.currentTime ?? 0, [])

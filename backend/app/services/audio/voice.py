@@ -32,7 +32,10 @@ def voiced_regions(level, *, join: float = 0.8, shortest: float = 0.6) -> list[t
 
     if len(level) == 0:
         return []
-    loud = float(np.percentile(level, 95))
+    sound = level[level > 0]  # pure silence is where nothing was separated yet
+    if len(sound) == 0:
+        return []
+    loud = float(np.percentile(sound, 95))
     if loud < 0.005:  # silence or stem bleed only
         return []
     on = level > max(0.12 * loud, 0.004)
@@ -44,6 +47,17 @@ def voiced_regions(level, *, join: float = 0.8, shortest: float = 0.6) -> list[t
         else:
             regions.append([t, t + HOP])
     return [(round(a, 2), round(b, 2)) for a, b in regions if b - a >= shortest]
+
+
+def loudest(level, length: float = 15.0) -> float:
+    """Where the loudest ``length`` seconds start: usually the hook."""
+    import numpy as np
+
+    n = int(length / HOP)
+    if len(level) <= n:
+        return 0.0
+    total = np.concatenate([[0.0], np.cumsum(np.asarray(level, dtype="float64") ** 2)])
+    return round(float(np.argmax(total[n:] - total[:-n])) * HOP, 2)
 
 
 def windows(

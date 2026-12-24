@@ -181,3 +181,36 @@ def test_failed_downloads_leave_nothing_behind(monkeypatch):
     with pytest.raises(downloader.DownloadError, match="internet"):
         downloader.download_youtube_video("https://youtu.be/abc")
     assert set(folder.glob("*")) == before
+
+
+def test_finished_videos_are_listed_watched_and_deleted(client, files):
+    song = _upload(client, "audio", files["song"]).json()["id"]
+    clip = _upload(client, "footage", files["video"]).json()["id"]
+    _, preview = _render(client, song, [clip])
+    _, final = _render(client, song, [clip], quality="final")
+    assert final["status"] == "done", final["error"]
+
+    listed = client.get("/api/render").json()
+    ids = [v["id"] for v in listed]
+    assert ids[0] == final["id"] and preview["id"] not in ids, "newest first, previews left out"
+    video = listed[0]
+    assert video["title"] == "it's my song" and video["lyrics"] == "HELLO"
+    assert video["duration"] == pytest.approx(4, abs=0.1) and video["size"] > 1000
+
+    assert client.get(f"/api/render/{video['id']}/thumb").content[:2] == b"\xff\xd8"
+    assert client.get(f"/api/render/{video['id']}/video", headers={"Range": "bytes=0-9"}).status_code == 206
+    assert "it%27s%20my%20song" in client.get(f"/api/render/{video['id']}/download").headers["content-disposition"]
+
+    assert client.delete(f"/api/render/{preview['id']}").status_code == 404
+    assert client.delete(f"/api/render/{video['id']}").status_code == 204
+    assert not Path(final["outputPath"]).exists()
+    assert video["id"] not in [v["id"] for v in client.get("/api/render").json()]
+    assert client.get(f"/api/render/{video['id']}/video").status_code == 404
+
+
+def test_a_video_deleted_by_hand_drops_off_the_list(client, files):
+    song = _upload(client, "audio", files["song"]).json()["id"]
+    clip = _upload(client, "footage", files["video"]).json()["id"]
+    _, final = _render(client, song, [clip], quality="final")
+    Path(final["outputPath"]).unlink()
+    assert final["id"] not in [v["id"] for v in client.get("/api/render").json()]

@@ -22,12 +22,14 @@ export interface LyricEditorProps {
   assetId: string | null
   /** The whole song's words, in song time. */
   allWords: WordOut[]
-  onAllWords: (words: WordOut[]) => void
+  /** `span` is the stretch the artist just gave the lyrics for. */
+  onAllWords: (words: WordOut[], span: Span) => void
   /** Stretches of the song with singing in them, song time. */
   voiced: Span[]
   songDuration: number
   /** What went wrong while transcribing, if anything. */
   warning?: string | null
+  onRetry?: () => void
 }
 
 const RATES = [0.5, 0.75, 1]
@@ -55,7 +57,7 @@ export function LyricEditor(props: LyricEditorProps) {
 
   /** Replace every word between `from` and `to` (song time). */
   const replaceRange = (words: WordOut[], [from, to]: Span) =>
-    props.onAllWords([...props.allWords.filter((w) => w.end <= from), ...words, ...props.allWords.filter((w) => w.start >= to)])
+    props.onAllWords([...props.allWords.filter((w) => w.end <= from), ...words, ...props.allWords.filter((w) => w.start >= to)], [from, to])
 
   const match = async (key: string, text: string, span: Span, heard: WordOut[]): Promise<boolean> => {
     if (!props.assetId || matching) return false
@@ -95,7 +97,13 @@ export function LyricEditor(props: LyricEditorProps) {
     <div className="space-y-6">
       {props.warning && (
         <p role="status" className="flex items-start gap-2 rounded-xl bg-amber-500/10 px-4 py-3 text-sm text-amber-100 ring-1 ring-amber-400/30">
-          <CircleAlert size={16} className="mt-0.5 shrink-0" aria-hidden /> {props.warning}
+          <CircleAlert size={16} className="mt-0.5 shrink-0" aria-hidden />
+          <span className="flex-1">{props.warning}</span>
+          {props.onRetry && (
+            <button type="button" onClick={props.onRetry} className="shrink-0 rounded-lg px-2.5 py-1 ring-1 ring-amber-400/40 hover:text-white">
+              Try again
+            </button>
+          )}
         </p>
       )}
       {/* Player */}
@@ -210,7 +218,7 @@ export function LyricEditor(props: LyricEditorProps) {
               </NavButton>
             )}
           </div>
-          {matching === 'all' && <p className="text-sm text-zinc-500">Usually under a minute. The first time downloads a small listening model.</p>}
+          {matching === 'all' && <p className="text-sm text-zinc-500">{whole ? 'A few minutes for a whole song.' : 'Usually under a minute.'} The first time also downloads a small listening model.</p>}
         </section>
       )}
 
